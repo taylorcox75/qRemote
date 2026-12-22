@@ -12,6 +12,7 @@
  *     trackers end up on one torrent;
  *   - a member's + adds only that member (onAddResult), for when one specific
  *     indexer's copy is wanted;
+ *   - holding either + does the same without the add dialogue (onQuickAdd*, #294);
  *   - cart buttons mirror the + beside them: the row's own queues the whole group
  *     (onToggleCartGroup, #343), a member's only that member.
  */
@@ -37,6 +38,9 @@ interface SearchResultGroupRowProps {
   onAddGroup: (group: SearchResultGroup) => void;
   /** + on a single result: the lone row of a group of one, or one expanded member. */
   onAddResult: (result: SearchResult) => void;
+  /** Holding + : the same adds, skipping the add dialogue. */
+  onQuickAddGroup: (group: SearchResultGroup) => void;
+  onQuickAddResult: (result: SearchResult) => void;
   /** `group` is passed only for a group of 2+, so the parent can offer a group add. */
   onLongPress: (result: SearchResult, group?: SearchResultGroup) => void;
   onOpenLink: (url: string) => void;
@@ -54,6 +58,8 @@ export function SearchResultGroupRow({
   isAggregatedSource,
   onAddGroup,
   onAddResult,
+  onQuickAddGroup,
+  onQuickAddResult,
   onLongPress,
   onOpenLink,
   onCopyUrl,
@@ -73,6 +79,7 @@ export function SearchResultGroupRow({
         result={primary}
         isAggregatedSource={isAggregatedSource}
         onAdd={onAddResult}
+        onQuickAdd={onQuickAddResult}
         onLongPress={(result) => onLongPress(result)}
         onOpenLink={onOpenLink}
         onCopyUrl={onCopyUrl}
@@ -122,6 +129,7 @@ export function SearchResultGroupRow({
             isAdding={addingUrl === member.fileUrl}
             inCart={isInCart(member.fileUrl)}
             onAdd={onAddResult}
+            onQuickAdd={onQuickAddResult}
             onToggleCart={onToggleCart}
           />
         ))}
@@ -133,6 +141,7 @@ export function SearchResultGroupRow({
       result={primary}
       isAggregatedSource={isAggregatedSource}
       onAdd={() => onAddGroup(group)}
+      onQuickAdd={() => onQuickAddGroup(group)}
       onLongPress={(result) => onLongPress(result, group)}
       onOpenLink={onOpenLink}
       onCopyUrl={onCopyUrl}
@@ -154,6 +163,7 @@ interface SourceRowProps {
   isAdding: boolean;
   inCart: boolean;
   onAdd: (result: SearchResult) => void;
+  onQuickAdd: (result: SearchResult) => void;
   onToggleCart: (result: SearchResult) => void;
 }
 
@@ -164,6 +174,7 @@ function SourceRow({
   isAdding,
   inCart,
   onAdd,
+  onQuickAdd,
   onToggleCart,
 }: SourceRowProps) {
   const { colors } = useTheme();
@@ -193,6 +204,10 @@ function SourceRow({
         onPress={() => {
           haptics.medium();
           onAdd(member);
+        }}
+        onLongPress={() => {
+          haptics.medium();
+          onQuickAdd(member);
         }}
         disabled={isAdding}
         accessibilityLabel={t('screens.search.addToQueue')}

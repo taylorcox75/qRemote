@@ -59,6 +59,8 @@ async function renderRow(group: SearchResultGroup, overrides: Record<string, unk
     isAggregatedSource: false,
     onAddGroup: jest.fn(),
     onAddResult: jest.fn(),
+    onQuickAddGroup: jest.fn(),
+    onQuickAddResult: jest.fn(),
     onLongPress: jest.fn(),
     onOpenLink: jest.fn(),
     onCopyUrl: jest.fn(),
@@ -81,6 +83,13 @@ describe('SearchResultGroupRow', () => {
       expect(screen.getByText('Some Movie 2024')).toBeTruthy();
       expect(screen.queryByLabelText('screens.search.expandSources')).toBeNull();
       expect(screen.queryByText(/sourcesCount/)).toBeNull();
+    });
+
+    it('holding + quick-adds that result without the normal add (#294)', async () => {
+      const props = await renderRow(single);
+      await fireEvent(screen.getByLabelText('screens.search.addToQueue'), 'longPress');
+      expect(props.onQuickAddResult).toHaveBeenCalledWith(single.primary);
+      expect(props.onAddResult).not.toHaveBeenCalled();
     });
 
     it('adds just that result, and long-press reports no group', async () => {
@@ -142,6 +151,16 @@ describe('SearchResultGroupRow', () => {
       const props = await renderRow(group);
       await fireEvent(screen.getByText('Some Movie 2024'), 'longPress');
       expect(props.onLongPress).toHaveBeenCalledWith(group.primary, group);
+    });
+
+    it('holding + quick-adds the group, or one source (#294)', async () => {
+      const props = await renderRow(makeGroup());
+      await fireEvent.press(screen.getByLabelText('screens.search.expandSources'));
+      const buttons = screen.getAllByLabelText('screens.search.addToQueue');
+      await fireEvent(buttons[0], 'longPress');
+      expect(props.onQuickAddGroup).toHaveBeenCalledWith(props.group);
+      await fireEvent(buttons[2], 'longPress');
+      expect(props.onQuickAddResult).toHaveBeenCalledWith(other);
     });
 
     it('toggles the cart per result and reflects cart membership', async () => {

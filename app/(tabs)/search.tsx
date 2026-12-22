@@ -1858,6 +1858,8 @@ function SearchContent({
                   isAggregatedSource={isAggregatedSource}
                   onAddGroup={handleAddGroup}
                   onAddResult={handleAddResult}
+                  onQuickAddGroup={instantAddGroup}
+                  onQuickAddResult={instantAddResult}
                   onLongPress={handleLongPressResult}
                   onOpenLink={handleOpenLink}
                   onCopyUrl={handleCopyUrl}
