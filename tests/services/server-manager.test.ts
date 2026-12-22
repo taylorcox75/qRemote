@@ -428,10 +428,12 @@ describe('ServerManager', () => {
   });
 
   describe('getCurrentServer / disconnect / reconnect', () => {
-    it('getCurrentServer delegates to storageService', async () => {
-      mockStorage.getCurrentServer.mockResolvedValueOnce(makeServer());
+    it('getCurrentServer finds the saved current server with a single read of the list', async () => {
+      mockStorage.getCurrentServerId.mockResolvedValueOnce('s1');
+      mockStorage.getServers.mockResolvedValueOnce([makeServer()]);
       const result = await ServerManager.getCurrentServer();
       expect(result?.id).toBe('s1');
+      expect(mockStorage.getServers).toHaveBeenCalledTimes(1);
     });
 
     it('disconnect logs out and clears the api client but keeps the last server id', async () => {

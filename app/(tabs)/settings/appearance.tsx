@@ -115,9 +115,7 @@ export default function AppearanceSettingsScreen() {
 
   const saveAutoRefreshInterval = async (interval: string) => {
     try {
-      const prefs = await storageService.getPreferences();
-      prefs.autoRefreshInterval = parseInt(interval, 10);
-      await storageService.savePreferences(prefs);
+      await storageService.updatePreferences({ autoRefreshInterval: parseInt(interval, 10) });
     } catch {
       // Ignore save errors
     }
@@ -125,9 +123,7 @@ export default function AppearanceSettingsScreen() {
 
   const saveCardViewMode = async (mode: 'compact' | 'expanded') => {
     try {
-      const prefs = await storageService.getPreferences();
-      prefs.cardViewMode = mode;
-      await storageService.savePreferences(prefs);
+      await storageService.updatePreferences({ cardViewMode: mode });
       setCardViewMode(mode);
     } catch {
       // Ignore save errors
@@ -138,12 +134,12 @@ export default function AppearanceSettingsScreen() {
   // searches don't count toward it and are left alone).
   const saveSearchHistoryLimit = async (limit: number) => {
     try {
-      const prefs = await storageService.getPreferences();
-      prefs.torrentSearchHistoryLimit = limit;
-      if (Array.isArray(prefs.torrentSearchHistory)) {
-        prefs.torrentSearchHistory = applyHistoryLimit(prefs.torrentSearchHistory, limit);
-      }
-      await storageService.savePreferences(prefs);
+      await storageService.updatePreferences((prefs) => ({
+        torrentSearchHistoryLimit: limit,
+        ...(Array.isArray(prefs.torrentSearchHistory) && {
+          torrentSearchHistory: applyHistoryLimit(prefs.torrentSearchHistory, limit),
+        }),
+      }));
       setSearchHistoryLimit(limit);
     } catch {
       // Ignore save errors

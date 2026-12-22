@@ -139,25 +139,24 @@ export default function CategoryTagColorsScreen() {
   const handleColorChange = async (newColor: string) => {
     if (!colorTarget) return;
     try {
-      const prefs = await storageService.getPreferences();
       switch (colorTarget.kind) {
         case 'defaultCategory':
-          await storageService.savePreferences({ ...prefs, defaultCategoryColor: newColor });
+          await storageService.updatePreferences({ defaultCategoryColor: newColor });
           setDefaultCategoryColor(newColor);
           break;
         case 'defaultTag':
-          await storageService.savePreferences({ ...prefs, defaultTagColor: newColor });
+          await storageService.updatePreferences({ defaultTagColor: newColor });
           setDefaultTagColor(newColor);
           break;
         case 'category': {
           const updated = { ...categoryColors, [colorTarget.name]: newColor };
-          await storageService.savePreferences({ ...prefs, categoryColors: updated });
+          await storageService.updatePreferences({ categoryColors: updated });
           setCategoryColors(updated);
           break;
         }
         case 'tag': {
           const updated = { ...tagColors, [colorTarget.name]: newColor };
-          await storageService.savePreferences({ ...prefs, tagColors: updated });
+          await storageService.updatePreferences({ tagColors: updated });
           setTagColors(updated);
           break;
         }
@@ -170,10 +169,9 @@ export default function CategoryTagColorsScreen() {
 
   const resetCategoryColor = async (name: string) => {
     try {
-      const prefs = await storageService.getPreferences();
       const updated = { ...categoryColors };
       delete updated[name];
-      await storageService.savePreferences({ ...prefs, categoryColors: updated });
+      await storageService.updatePreferences({ categoryColors: updated });
       setCategoryColors(updated);
     } catch {
       showToast(t('errors.failedToSaveColor'), 'error');
@@ -182,10 +180,9 @@ export default function CategoryTagColorsScreen() {
 
   const resetTagColor = async (name: string) => {
     try {
-      const prefs = await storageService.getPreferences();
       const updated = { ...tagColors };
       delete updated[name];
-      await storageService.savePreferences({ ...prefs, tagColors: updated });
+      await storageService.updatePreferences({ tagColors: updated });
       setTagColors(updated);
     } catch {
       showToast(t('errors.failedToSaveColor'), 'error');

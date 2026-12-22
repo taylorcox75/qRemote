@@ -80,8 +80,7 @@ export default function PluginsScreen() {
   const handleToggleSearchOpensDialogue = useCallback(async (value: boolean) => {
     setSearchOpensDialogue(value);
     try {
-      const prefs = await storageService.getPreferences();
-      await storageService.savePreferences({ ...prefs, searchAddOpensDialogue: value });
+      await storageService.updatePreferences({ searchAddOpensDialogue: value });
     } catch {
       // Ignore save errors — this is a convenience preference, not critical state.
     }

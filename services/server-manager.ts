@@ -384,12 +384,14 @@ export class ServerManager {
    * Get current connected server
    */
   static async getCurrentServer(): Promise<ServerConfig | null> {
-    const [current, allServers] = await Promise.all([
-      storageService.getCurrentServer(),
+    // One getServers() call: each one re-reads every server's secrets from the
+    // keychain, and this runs before the launch connect.
+    const [currentId, allServers] = await Promise.all([
+      storageService.getCurrentServerId(),
       storageService.getServers(),
     ]);
     syncInsecureCertAllowlist(allServers);
-    return current;
+    return allServers.find((s) => s.id === currentId) ?? null;
   }
 
   /**

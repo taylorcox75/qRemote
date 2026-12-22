@@ -423,9 +423,7 @@ export default function ThemeSettingsScreen() {
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 onPress={async () => {
                   try {
-                    const prefs = await storageService.getPreferences();
-                    await storageService.savePreferences({
-                      ...prefs,
+                    await storageService.updatePreferences({
                       defaultCategoryColor: DEFAULT_PREFERENCES.defaultCategoryColor,
                       defaultTagColor: DEFAULT_PREFERENCES.defaultTagColor,
                       categoryColors: {},

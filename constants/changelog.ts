@@ -19,6 +19,38 @@ export interface ChangelogRelease {
 }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '3.9.14',
+    date: '2026-12-21',
+    sections: [
+      {
+        title: 'Bugs Fixed',
+        items: [
+          'Fixed sign-in failing with a 401 error behind some reverse proxies',
+          'Adding a grouped search result to the cart now includes all of its sources',
+          'Adding a grouped search result keeps the .torrent file instead of swapping it for a magnet',
+          'Torrents no longer show through the header when Liquid Glass is off',
+          'Reopening the app keeps your torrent list on screen while it updates',
+          'Faster recovery when your server session has expired',
+          'Switching servers no longer briefly shows an empty torrent list',
+          'Editing a category no longer loses its save path in the app',
+          'Torrent search now ignores extra spaces around your text',
+          'Switching servers no longer briefly shows the previous server’s speed limits or RSS tab',
+          'Torrent details no longer pile up requests on slow servers',
+          'Settings changed in quick succession are now all saved',
+        ],
+      },
+      {
+        title: 'Maintenance',
+        items: [
+          'Smoother torrent list, especially with many torrents',
+          'Less background work on the Transfer screen and while nothing is changing',
+          'Improved Italian translation',
+          'Updated Expo, React Native and other libraries, including security fixes',
+        ],
+      },
+    ],
+  },
+  {
     version: '3.9.13',
     date: '2026-11-19',
     sections: [

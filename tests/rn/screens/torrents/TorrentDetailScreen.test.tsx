@@ -15,6 +15,7 @@ import { categoriesApi } from '@/services/api/categories';
 import { applicationApi } from '@/services/api/application';
 import { press, type, fire, ancestorWith, findAllHost } from './helpers';
 
+let mockFocused = true;
 const mockRouter = {
   back: jest.fn(),
   push: jest.fn(),
@@ -25,7 +26,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => ({ hash: 'h1' }),
   useNavigation: () => ({ setOptions: jest.fn() }),
-  useIsFocused: () => true,
+  useIsFocused: () => mockFocused,
 }));
 
 jest.mock('react-i18next', () => ({
@@ -1154,6 +1155,35 @@ describe('TorrentDetail', () => {
         const calls = api.getTorrentList.mock.calls.length;
         await tick(6000);
         expect(api.getTorrentList).toHaveBeenCalledTimes(calls);
+      });
+
+      it('does not stack polls while one is still unanswered', async () => {
+        await renderLoaded();
+        let answer!: (v: unknown) => void;
+        api.getTorrentProperties.mockImplementationOnce(
+          () => new Promise((r) => (answer = r)) as never,
+        );
+        await tick(2000);
+        const calls = api.getTorrentList.mock.calls.length;
+        await tick(6000);
+        expect(api.getTorrentList).toHaveBeenCalledTimes(calls);
+        await act(async () => answer({}));
+        await tick(2000);
+        expect(api.getTorrentList).toHaveBeenCalledTimes(calls + 1);
+      });
+
+      it('pauses while the screen is not focused and refreshes on return', async () => {
+        const view = await render(<TorrentDetail />);
+        await tick(0);
+        mockFocused = false;
+        await view.rerender(<TorrentDetail />);
+        const calls = api.getTorrentList.mock.calls.length;
+        await tick(6000);
+        expect(api.getTorrentList).toHaveBeenCalledTimes(calls);
+        mockFocused = true;
+        await view.rerender(<TorrentDetail />);
+        await tick(0);
+        expect(api.getTorrentList).toHaveBeenCalledTimes(calls + 1);
       });
 
       it('leaves the screen when a poll 404s', async () => {
