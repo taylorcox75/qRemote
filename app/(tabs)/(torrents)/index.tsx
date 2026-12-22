@@ -1569,11 +1569,12 @@ export default function TorrentsScreen() {
   if (
     (isConnecting && !showAddModal) ||
     (!initialLoadComplete && (serverIsLoading || !isConnected || isLoading)) ||
-    // isLoading: no data at all yet, i.e. the first sync after a server switch.
+    // isLoading: no data at all yet, i.e. the first sync after a server switch —
+    // unless it keeps failing, which shows the error screen below.
     (initialLoadComplete &&
       !showAddModal &&
       !hasList &&
-      (isUpdating || isPendingError || isLoading))
+      (isUpdating || isPendingError || (isLoading && !graceError)))
   ) {
     return (
       <>

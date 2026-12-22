@@ -276,6 +276,22 @@ describe('TorrentsScreen — list', () => {
     expect(screen.queryByText('screens.torrents.noTorrents')).toBeNull();
   });
 
+  it('shows the error with a retry when the first sync after a switch keeps failing', async () => {
+    mockUseServer.mockReturnValue({ ...baseServerState, isConnected: true });
+    mockUseTorrents.mockReturnValue({
+      ...baseTorrentsState,
+      isLoading: true,
+      error: 'Server error 500',
+    });
+    await render(<TorrentsScreen />);
+    expect(screen.getAllByTestId('skeleton-torrent-card').length).toBeGreaterThan(0);
+    // useGracefulError holds a fresh error back for 2.5s.
+    await waitFor(() => expect(screen.getByText('Server error 500')).toBeTruthy(), {
+      timeout: 4000,
+    });
+    expect(screen.queryByTestId('skeleton-torrent-card')).toBeNull();
+  });
+
   it('ignores a trailing space in the search text', async () => {
     await render(<TorrentsScreen />);
     await fireEvent.changeText(

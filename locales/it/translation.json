@@ -1000,7 +1000,7 @@
     "trackersCount": "{{count}} tracker",
     "trackersCount_other": "{{count}} tracker",
     "connectedPeers": "Peer connessi",
-    "loadingPeers": "Upload dei dettagli dei peer…",
+    "loadingPeers": "Caricamento dei dettagli dei peer…",
     "noConnectedPeers": "Nessun peer connesso",
     "setDownloadLimit": "Imposta limite di download",
     "setUploadLimit": "Imposta limite di upload",

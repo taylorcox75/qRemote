@@ -103,6 +103,16 @@ export function TorrentProvider({ children }: { children: ReactNode }) {
     structuralSharing: false,
   });
 
+  // Until the first sync succeeds, every retry resets the query to "pending" and
+  // drops its error, so a sync that keeps failing would never surface one. Hold
+  // on to the last failure until data arrives or the connection ends.
+  const [lastSyncError, setLastSyncError] = useState<unknown>(null);
+  useEffect(() => {
+    if (queryError) setLastSyncError(queryError);
+    else if (syncData || !isConnected) setLastSyncError(null);
+  }, [queryError, syncData, isConnected]);
+  const syncError = queryError ?? (isConnected && queryIsLoading ? lastSyncError : null);
+
   // Mark initial load complete once we receive data (persists across disconnects)
   useEffect(() => {
     if (dataUpdatedAt > 0 && !initialLoadComplete) {
@@ -249,7 +259,7 @@ export function TorrentProvider({ children }: { children: ReactNode }) {
 
   const { torrents, categories, tags, serverState } =
     (isConnected ? syncData : undefined) ?? EMPTY_SYNC_STATE;
-  const error = isRecoveringState ? null : queryError ? getErrorMessage(queryError) : null;
+  const error = isRecoveringState ? null : syncError ? getErrorMessage(syncError) : null;
 
   // Memoized so a poll that changed nothing doesn't re-render every consumer.
   const value = useMemo<TorrentContextType>(

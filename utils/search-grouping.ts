@@ -464,19 +464,19 @@ export interface GroupAddPlan {
  *    trackers up afterwards from the other members (`collectGroupTrackers`).
  *    It is never swapped for a member's magnet: the file brings its metadata and
  *    its own tracker, and the magnet may only share its name and size (#348).
- *  - Unless `canFetchPrimary` is false (a plugin-only link on qBit 4.x, which
- *    adds nothing, #284): then a member magnet is the only thing that works.
+ *  - Unless `canAddPrimary` is false (see `canAddPrimaryLink`): then a member
+ *    magnet is used if there is one.
  * A group of one is just its primary.
  */
 export function planGroupAdd(
   group: SearchResultGroup,
   resolved: ReadonlyMap<string, ResolvedSource> = EMPTY_RESOLVED,
-  canFetchPrimary = true,
+  canAddPrimary = true,
 ): GroupAddPlan {
   if (group.sourceCount < 2) return { result: group.primary, trackerFollowUp: null };
 
   const magnets = group.members.filter((member) => isMagnetLink(member.fileUrl));
-  if (magnets.length > 0 && (isMagnetLink(group.primary.fileUrl) || !canFetchPrimary)) {
+  if (magnets.length > 0 && (isMagnetLink(group.primary.fileUrl) || !canAddPrimary)) {
     const groupHash = group.hash ?? extractBtih(magnets[0].fileUrl);
     const torrentTrackers: string[] = [];
     for (const member of group.members) {

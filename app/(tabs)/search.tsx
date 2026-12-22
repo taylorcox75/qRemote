@@ -91,7 +91,7 @@ import {
   prunePinnedPlugins,
   togglePinnedPlugin,
 } from '@/utils/search-plugins';
-import { getResultDownloader, planPluginUrlAdd } from '@/utils/search-download';
+import { canAddPrimaryLink, getResultDownloader, planPluginUrlAdd } from '@/utils/search-download';
 import {
   GroupAddPlan,
   SearchResultGroup,
@@ -957,17 +957,18 @@ function SearchContent({
     [instantAddResult, router],
   );
 
+  // `keepsOptions`: the user gets to pick add options (dialogue, cart).
   const planGroup = useCallback(
-    (group: SearchResultGroup) => {
-      const downloader = getResultDownloader(group.primary);
-      const canFetchPrimary =
-        !downloader ||
-        planPluginUrlAdd(downloader, {
-          supportsFetchMetadataDownloader,
-          supportsSearchDownloadTorrent,
-        }) !== 'plainAdd';
-      return planGroupAdd(group, resolvedHashes, canFetchPrimary);
-    },
+    (group: SearchResultGroup, keepsOptions: boolean) =>
+      planGroupAdd(
+        group,
+        resolvedHashes,
+        canAddPrimaryLink(
+          getResultDownloader(group.primary),
+          { supportsFetchMetadataDownloader, supportsSearchDownloadTorrent },
+          keepsOptions,
+        ),
+      ),
     [resolvedHashes, supportsFetchMetadataDownloader, supportsSearchDownloadTorrent],
   );
 
@@ -975,7 +976,11 @@ function SearchContent({
   // planGroupAdd for what that means for magnets vs .torrent links.
   const handleAddGroup = useCallback(
     async (group: SearchResultGroup) => {
-      const plan = planGroup(group);
+      const opensDialogue = await storageService
+        .getPreferences()
+        .then(getSearchAddOpensDialogue)
+        .catch(() => true);
+      const plan = planGroup(group, opensDialogue);
       await handleAddResult(plan.result, {
         pendingUrl: group.primary.fileUrl,
         trackerFollowUp: plan.trackerFollowUp,
@@ -987,7 +992,7 @@ function SearchContent({
   // "Add now" in the long-press sheet of a grouped row: same, without the dialogue.
   const instantAddGroup = useCallback(
     async (group: SearchResultGroup) => {
-      const plan = planGroup(group);
+      const plan = planGroup(group, false);
       await instantAddResult(plan.result, {
         pendingUrl: group.primary.fileUrl,
         trackerFollowUp: plan.trackerFollowUp,
@@ -1017,7 +1022,7 @@ function SearchContent({
     (group: SearchResultGroup) => {
       const { primary } = group;
       if (!primary.fileUrl) return;
-      const plan = planGroup(group);
+      const plan = planGroup(group, true);
       cart.toggle({
         fileUrl: primary.fileUrl,
         fileName: primary.fileName,

@@ -232,4 +232,26 @@ describe('TorrentContext', () => {
     expect(syncApi.getMainData).toHaveBeenCalledTimes(2);
     expect(onRender).toHaveBeenCalledTimes(renders);
   });
+
+  it('keeps reporting the error while a first sync that keeps failing is retried', async () => {
+    jest.mocked(syncApi.getMainData).mockRejectedValueOnce(new Error('Server error 500'));
+    const getLatest = await renderProvider();
+    await waitFor(() => expect(getLatest().error).toBe('Server error 500'));
+
+    // The retry is in flight: the query itself is back to "pending", no error.
+    let answer!: (data: MainData) => void;
+    jest
+      .mocked(syncApi.getMainData)
+      .mockImplementationOnce(() => new Promise<MainData>((resolve) => (answer = resolve)));
+    const retry = getLatest().sync();
+    await waitFor(() => expect(getLatest().isLoading).toBe(true));
+    expect(getLatest().error).toBe('Server error 500');
+
+    await act(async () => {
+      answer(emptyMainData);
+      await retry;
+    });
+    await waitFor(() => expect(getLatest().error).toBeNull());
+    expect(getLatest().isLoading).toBe(false);
+  });
 });
