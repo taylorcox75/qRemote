@@ -1,5 +1,6 @@
 {
   "common": {
+    "updating": "Güncelleniyor…",
     "retry": "Tekrar Dene",
     "cancel": "İptal",
     "close": "Kapat",

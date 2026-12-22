@@ -76,6 +76,16 @@ jest.mock('@/services/storage', () => ({
   storageService: {
     getPreferences: (...args: unknown[]) => mockGetPreferences(...args),
     savePreferences: (...args: unknown[]) => mockSavePreferences(...args),
+    // Like the real one: merge into the stored preferences, then save the lot.
+    updatePreferences: async (
+      patch:
+        Record<string, unknown> | ((current: Record<string, unknown>) => Record<string, unknown>),
+    ) => {
+      const { storageService } = jest.requireMock('@/services/storage');
+      const current = await storageService.getPreferences();
+      const resolved = typeof patch === 'function' ? patch(current) : patch;
+      return storageService.savePreferences({ ...current, ...resolved });
+    },
   },
 }));
 

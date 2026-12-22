@@ -23,10 +23,7 @@ import {
   LayoutAnimation,
   GestureResponderEvent,
 } from 'react-native';
-import ReanimatedSwipeable, {
-  type SwipeableMethods,
-} from 'react-native-gesture-handler/ReanimatedSwipeable';
-import type { SharedValue } from 'react-native-reanimated';
+import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useTranslation } from 'react-i18next';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -36,7 +33,8 @@ import { useServer } from '@/context/ServerContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { TorrentInfo, ServerConfig } from '@/types/api';
-import { TorrentCard } from '@/components/TorrentCard';
+import { TorrentRow, TorrentRowHandlers } from '@/components/TorrentRow';
+import { UpdatingPill } from '@/components/UpdatingPill';
 import { SkeletonTorrentCard } from '@/components/SkeletonLoader';
 import { ActionMenu, ActionMenuItemDef } from '@/components/ActionMenu';
 import { InputModal } from '@/components/InputModal';
@@ -45,7 +43,6 @@ import { FocusAwareStatusBar } from '@/components/FocusAwareStatusBar';
 import { EmptyState } from '@/components/EmptyState';
 import { FilterChip } from '@/components/FilterChip';
 import { SearchHistoryDropdown } from '@/components/SearchHistoryDropdown';
-import { SwipeActionsPanel } from '@/components/SwipeActionsPanel';
 import { GlassSurface, GlassWrap } from '@/components/GlassSurface';
 import { useLiquidGlass } from '@/context/LiquidGlassContext';
 import { useReadableLayout, useTabBarInset } from '@/hooks/useReadableLayout';
@@ -110,6 +107,7 @@ export default function TorrentsScreen() {
     isLoading,
     error,
     refresh,
+    sync,
     isRecoveringFromBackground,
     initialLoadComplete,
   } = useTorrents();
@@ -257,7 +255,6 @@ export default function TorrentsScreen() {
 
   // Swipeable refs for closing open rows
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
-  const swipeHapticFired = useRef(false);
 
   // Track last known default filter so we only sync when user changes it in Settings
   const lastDefaultFilterRef = useRef<string | null>(null);
@@ -494,7 +491,7 @@ export default function TorrentsScreen() {
           const serverVal = !!(serverPrefs as Record<string, unknown>)[pauseOnAddKey];
           const localPrefs = await storageService.getPreferences();
           if (localPrefs.pauseOnAdd !== serverVal) {
-            await storageService.savePreferences({ ...localPrefs, pauseOnAdd: serverVal });
+            await storageService.updatePreferences({ pauseOnAdd: serverVal });
           }
         } catch {
           // Best-effort sync — ignore errors
@@ -699,8 +696,9 @@ export default function TorrentsScreen() {
       filtered = filtered.filter((torrent) => torrentHasAnyTag(torrent.tags, tagFilters));
     }
 
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
+    // Trimmed because iOS autocomplete leaves a trailing space.
+    const query = searchQuery.trim().toLowerCase();
+    if (query) {
       filtered = filtered.filter(
         (torrent) =>
           torrent.name.toLowerCase().includes(query) || torrent.hash.toLowerCase().includes(query),
@@ -785,7 +783,7 @@ export default function TorrentsScreen() {
     try {
       await torrentsApi.pauseTorrents(Array.from(selectedHashes));
       haptics.success();
-      refresh();
+      sync();
       setSelectedHashes(new Set());
       setSelectMode(false);
     } catch (error: unknown) {
@@ -803,7 +801,7 @@ export default function TorrentsScreen() {
     try {
       await torrentsApi.resumeTorrents(Array.from(selectedHashes));
       haptics.success();
-      refresh();
+      sync();
       setSelectedHashes(new Set());
       setSelectMode(false);
     } catch (error: unknown) {
@@ -834,7 +832,7 @@ export default function TorrentsScreen() {
     try {
       await torrentsApi.deleteTorrents(hashes, deleteFiles);
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      refresh();
+      sync();
       if (count > 1 || selectMode) {
         setSelectedHashes(new Set());
         setSelectMode(false);
@@ -859,7 +857,7 @@ export default function TorrentsScreen() {
     try {
       await action(Array.from(selectedHashes));
       haptics.success();
-      refresh();
+      sync();
       setSelectedHashes(new Set());
       setSelectMode(false);
     } catch (error: unknown) {
@@ -1087,7 +1085,7 @@ export default function TorrentsScreen() {
             setSourcePlugin(null);
           }
         }
-        if (summary.succeeded.length > 0) refresh();
+        if (summary.succeeded.length > 0) sync();
         throw summary.firstOtherError;
       }
 
@@ -1097,7 +1095,7 @@ export default function TorrentsScreen() {
       setSelectedFiles([]);
       setShowAddModal(false);
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      refresh();
+      sync();
       if (summary.outcome === 'partialDuplicates') {
         showToast(t('toast.someAlreadyInQbittorrent'), 'info');
       } else if (plan === 'searchDownloadTorrent') {
@@ -1132,7 +1130,7 @@ export default function TorrentsScreen() {
         } else {
           await torrentsApi.pauseTorrents([torrent.hash]);
         }
-        refresh();
+        sync();
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : '';
         showToast(
@@ -1142,7 +1140,7 @@ export default function TorrentsScreen() {
       }
       swipeableRef?.close();
     },
-    [refresh, showToast, t],
+    [sync, showToast, t],
   );
 
   const handleCardPauseResume = useCallback(
@@ -1159,7 +1157,7 @@ export default function TorrentsScreen() {
         } else {
           await torrentsApi.pauseTorrents([torrent.hash]);
         }
-        refresh();
+        sync();
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : '';
         showToast(
@@ -1168,7 +1166,7 @@ export default function TorrentsScreen() {
         );
       }
     },
-    [refresh, showToast, t],
+    [sync, showToast, t],
   );
 
   const handleSwipeDelete = useCallback(
@@ -1189,19 +1187,110 @@ export default function TorrentsScreen() {
       haptics.medium();
       try {
         await torrentsApi.setForceStart([torrent.hash], true);
-        refresh();
+        sync();
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : '';
         showToast(msg || t('errors.generic'), 'error');
       }
       swipeableRef?.close();
     },
-    [refresh, showToast, t],
+    [sync, showToast, t],
   );
 
   // The header is pinned — in-flow, never hides — in selectMode (Select All
   // / Close must stay reachable without scrolling back up, per #252-adjacent
   // feedback) and whenever the user turned on the solid pinned header.
+  const openRowMenu = (torrent: TorrentInfo, anchor: { x: number; y: number } | null) => {
+    haptics.medium();
+    if (selectMode) {
+      // Bulk menu for the current selection; with nothing selected, the
+      // pressed row is selected first.
+      if (selectedHashes.size === 0) toggleSelection(torrent.hash);
+      setBulkMenuVisible(true);
+    } else {
+      setSelectedTorrent(torrent);
+      setMenuAnchor(anchor);
+      setMenuVisible(true);
+    }
+  };
+  // The list's rows are memoized (TorrentRow), so they get one handlers object
+  // that never changes and always calls this render's latest logic.
+  const latestRowHandlers: TorrentRowHandlers = {
+    onPress: (torrent) => {
+      if (selectMode) {
+        toggleSelection(torrent.hash);
+      } else if (split.active) {
+        haptics.light();
+        split.select(torrent.hash);
+      } else {
+        router.push(`/torrent/${torrent.hash}`);
+      }
+    },
+    onLongPress: (torrent, event) => {
+      openRowMenu(
+        torrent,
+        event ? { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY } : null,
+      );
+    },
+    onMenuPress: (torrent, anchor) => openRowMenu(torrent, anchor),
+    onPauseResume: handleCardPauseResume,
+    onToggleSelection: toggleSelection,
+    onSwipePauseResume: handleSwipePauseResume,
+    onSwipeDelete: handleSwipeDelete,
+    onSwipeForceStart: handleSwipeForceStart,
+  };
+  const latestRowHandlersRef = useRef(latestRowHandlers);
+  useEffect(() => {
+    latestRowHandlersRef.current = latestRowHandlers;
+  });
+  const rowHandlers = useMemo<TorrentRowHandlers>(
+    () => ({
+      onPress: (...args) => latestRowHandlersRef.current.onPress(...args),
+      onLongPress: (...args) => latestRowHandlersRef.current.onLongPress(...args),
+      onMenuPress: (...args) => latestRowHandlersRef.current.onMenuPress(...args),
+      onPauseResume: (...args) => latestRowHandlersRef.current.onPauseResume(...args),
+      onToggleSelection: (...args) => latestRowHandlersRef.current.onToggleSelection(...args),
+      onSwipePauseResume: (...args) => latestRowHandlersRef.current.onSwipePauseResume(...args),
+      onSwipeDelete: (...args) => latestRowHandlersRef.current.onSwipeDelete(...args),
+      onSwipeForceStart: (...args) => latestRowHandlersRef.current.onSwipeForceStart(...args),
+    }),
+    [],
+  );
+
+  const outlinedHash = split.active ? split.selectedHash : null;
+  const renderTorrentRow = useCallback(
+    ({ item }: { item: TorrentInfo }) => (
+      <TorrentRow
+        torrent={item}
+        handlers={rowHandlers}
+        openRowRef={openSwipeableRef}
+        selectMode={selectMode}
+        selected={selectedHashes.has(item.hash)}
+        outlined={outlinedHash === item.hash}
+        compact={cardViewMode === 'compact'}
+        expandedCardFields={expandedCardFields}
+        gridColumns={expandedCardGridColumns}
+        defaultCategoryColor={defaultCategoryColor}
+        defaultTagColor={defaultTagColor}
+        categoryColors={categoryColors}
+        tagColors={tagColors}
+      />
+    ),
+    [
+      rowHandlers,
+      selectMode,
+      selectedHashes,
+      outlinedHash,
+      cardViewMode,
+      expandedCardFields,
+      expandedCardGridColumns,
+      defaultCategoryColor,
+      defaultTagColor,
+      categoryColors,
+      tagColors,
+    ],
+  );
+
   const headerPinned = selectMode || solidPinnedHeader;
   // Liquid Glass: popovers and controls always; the header panel itself only
   // while it isn't the solid pinned header (that setting wins and stays opaque).
@@ -1323,12 +1412,7 @@ export default function TorrentsScreen() {
     setCategoryFilter(null);
     setTagFilters([]);
     try {
-      const prefs = await storageService.getPreferences();
-      await storageService.savePreferences({
-        ...prefs,
-        lastCategoryFilter: null,
-        lastTagFilters: [],
-      });
+      await storageService.updatePreferences({ lastCategoryFilter: null, lastTagFilters: [] });
     } catch {
       // best-effort
     }
@@ -1396,8 +1480,7 @@ export default function TorrentsScreen() {
     setShowCategoryPicker(false);
     haptics.light();
     try {
-      const prefs = await storageService.getPreferences();
-      await storageService.savePreferences({ ...prefs, lastCategoryFilter: newFilter });
+      await storageService.updatePreferences({ lastCategoryFilter: newFilter });
     } catch {
       // best-effort
     }
@@ -1407,8 +1490,7 @@ export default function TorrentsScreen() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setTagFilters(values);
     try {
-      const prefs = await storageService.getPreferences();
-      await storageService.savePreferences({ ...prefs, lastTagFilters: values });
+      await storageService.updatePreferences({ lastTagFilters: values });
     } catch {
       // best-effort
     }
@@ -1467,6 +1549,10 @@ export default function TorrentsScreen() {
   // within its grace window — most poll failures self-heal within a couple
   // of seconds and shouldn't flash a hard error.
   //
+  // Once there is a list it stays on screen through a background recovery or
+  // an automatic re-login (with an UpdatingPill over it): it's this server's
+  // last known state, and hiding it made every reopen look like a cold start.
+  //
   // Skip this entirely while the compact Add Torrent modal is open (#220):
   // opening a magnet link foregrounds the app, which flips
   // isRecoveringFromBackground true on the exact same tick the magnet
@@ -1474,12 +1560,16 @@ export default function TorrentsScreen() {
   // Modal along with the rest of the screen, so the dialogue flashes and is
   // immediately dismissed. The modal already re-syncs on its own once
   // submitted, so there's no correctness reason to interrupt it.
+  const hasList = torrents.length > 0;
+  const isUpdating = isRecoveringFromBackground || isReconnecting;
   if (
     (isConnecting && !showAddModal) ||
     (!initialLoadComplete && (serverIsLoading || !isConnected || isLoading)) ||
+    // isLoading: no data at all yet, i.e. the first sync after a server switch.
     (initialLoadComplete &&
       !showAddModal &&
-      (isRecoveringFromBackground || isReconnecting || isPendingError))
+      !hasList &&
+      (isUpdating || isPendingError || isLoading))
   ) {
     return (
       <>
@@ -1497,7 +1587,7 @@ export default function TorrentsScreen() {
 
   // Only show persistent errors (not during background recovery, initial
   // connection, or a fresh error still within its grace window)
-  if (graceError && initialLoadComplete) {
+  if (graceError && initialLoadComplete && !(hasList && isUpdating)) {
     return (
       <>
         <FocusAwareStatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
@@ -1529,10 +1619,17 @@ export default function TorrentsScreen() {
             // in normal browsing, by design) when it's an overlay; pinned +
             // overlay together is exactly the overlap this avoids.
             headerPinned && styles.headerContainerPinned,
+            !glassHeader &&
+              !solidPinnedHeader && [
+                styles.headerContainerSolid,
+                { borderBottomColor: colors.surfaceOutline },
+              ],
             // Full width (glass under the Duo's status island); controls inset.
             readable.sidePaddingStyle,
             {
-              backgroundColor: solidPinnedHeader ? colors.background : 'transparent',
+              // Opaque unless the glass backdrop is behind it, or the cards
+              // scrolling underneath show through the controls (#340).
+              backgroundColor: glassHeader ? 'transparent' : colors.background,
               transform: [{ translateY: headerTranslateY }],
             },
           ]}
@@ -2048,179 +2145,7 @@ export default function TorrentsScreen() {
             data={filteredTorrents}
             keyExtractor={(item) => item.hash}
             style={{ flex: 1, backgroundColor: colors.background }}
-            renderItem={({ item }) => {
-              const itemIsPaused =
-                item.state === 'pausedDL' ||
-                item.state === 'pausedUP' ||
-                item.state === 'stoppedDL' ||
-                item.state === 'stoppedUP';
-
-              let swipeRef: SwipeableMethods | null = null;
-
-              const swipeRadius =
-                cardViewMode === 'compact' ? borderRadius.medium : borderRadius.large;
-
-              const renderRightActions = (progress: SharedValue<number>) => (
-                <SwipeActionsPanel
-                  progress={progress}
-                  side="right"
-                  radius={swipeRadius}
-                  actions={[
-                    {
-                      key: 'pauseResume',
-                      icon: itemIsPaused ? 'play' : 'pause',
-                      label: itemIsPaused ? t('actions.resume') : t('actions.pause'),
-                      color: itemIsPaused ? colors.success : colors.warning,
-                      onPress: () => handleSwipePauseResume(item, swipeRef),
-                    },
-                    {
-                      key: 'delete',
-                      icon: 'trash',
-                      label: t('common.delete'),
-                      color: colors.error,
-                      onPress: () => handleSwipeDelete(item, swipeRef),
-                    },
-                  ]}
-                />
-              );
-
-              const renderLeftActions = (progress: SharedValue<number>) => (
-                <SwipeActionsPanel
-                  progress={progress}
-                  side="left"
-                  radius={swipeRadius}
-                  actions={[
-                    {
-                      key: 'forceStart',
-                      icon: 'flash',
-                      label: t('actions.forceStart'),
-                      color: colors.primary,
-                      onPress: () => handleSwipeForceStart(item, swipeRef),
-                    },
-                  ]}
-                />
-              );
-
-              return (
-                <ReanimatedSwipeable
-                  ref={(ref) => {
-                    swipeRef = ref;
-                  }}
-                  friction={2}
-                  rightThreshold={60}
-                  leftThreshold={60}
-                  overshootRight={false}
-                  overshootLeft={false}
-                  renderRightActions={renderRightActions}
-                  renderLeftActions={renderLeftActions}
-                  onSwipeableWillOpen={() => {
-                    if (openSwipeableRef.current && openSwipeableRef.current !== swipeRef) {
-                      openSwipeableRef.current.close();
-                    }
-                    openSwipeableRef.current = swipeRef;
-                    if (!swipeHapticFired.current) {
-                      haptics.medium();
-                      swipeHapticFired.current = true;
-                    }
-                  }}
-                  onSwipeableClose={() => {
-                    if (openSwipeableRef.current === swipeRef) {
-                      openSwipeableRef.current = null;
-                    }
-                    swipeHapticFired.current = false;
-                  }}
-                  onSwipeableOpenStartDrag={() => {
-                    swipeHapticFired.current = false;
-                  }}
-                  enabled={!selectMode}
-                >
-                  <View style={styles.torrentItemContainer}>
-                    {selectMode && (
-                      <TouchableOpacity
-                        style={styles.checkbox}
-                        onPress={() => toggleSelection(item.hash)}
-                        accessibilityLabel={
-                          selectedHashes.has(item.hash)
-                            ? t('screens.torrents.deselectTorrent')
-                            : t('screens.torrents.selectTorrent')
-                        }
-                      >
-                        <Ionicons
-                          name={selectedHashes.has(item.hash) ? 'checkbox' : 'square-outline'}
-                          size={24}
-                          color={
-                            selectedHashes.has(item.hash) ? colors.primary : colors.textSecondary
-                          }
-                        />
-                      </TouchableOpacity>
-                    )}
-                    <View
-                      style={[
-                        { flex: 1 },
-                        // Split view: outline the torrent shown in the detail pane.
-                        split.active &&
-                          split.selectedHash === item.hash && {
-                            borderRadius: borderRadius.large,
-                            borderWidth: 2,
-                            borderColor: colors.primary,
-                          },
-                      ]}
-                    >
-                      <TorrentCard
-                        torrent={item}
-                        onPress={() => {
-                          if (selectMode) {
-                            toggleSelection(item.hash);
-                          } else if (split.active) {
-                            haptics.light();
-                            split.select(item.hash);
-                          } else {
-                            router.push(`/torrent/${item.hash}`);
-                          }
-                        }}
-                        onLongPress={(event?: GestureResponderEvent) => {
-                          haptics.medium();
-                          if (selectMode) {
-                            // Bulk menu for the current selection; a long-press
-                            // with nothing selected selects the pressed row.
-                            if (selectedHashes.size === 0) toggleSelection(item.hash);
-                            setBulkMenuVisible(true);
-                          } else {
-                            setSelectedTorrent(item);
-                            setMenuAnchor(
-                              event
-                                ? { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }
-                                : null,
-                            );
-                            setMenuVisible(true);
-                          }
-                        }}
-                        onMenuPress={(anchor) => {
-                          haptics.medium();
-                          if (selectMode) {
-                            // Mirror long-press bulk behavior in select mode.
-                            if (selectedHashes.size === 0) toggleSelection(item.hash);
-                            setBulkMenuVisible(true);
-                          } else {
-                            setSelectedTorrent(item);
-                            setMenuAnchor(anchor);
-                            setMenuVisible(true);
-                          }
-                        }}
-                        onPauseResume={() => handleCardPauseResume(item)}
-                        compact={cardViewMode === 'compact'}
-                        expandedCardFields={expandedCardFields}
-                        gridColumns={expandedCardGridColumns}
-                        defaultCategoryColor={defaultCategoryColor}
-                        defaultTagColor={defaultTagColor}
-                        categoryColors={categoryColors}
-                        tagColors={tagColors}
-                      />
-                    </View>
-                  </View>
-                </ReanimatedSwipeable>
-              );
-            }}
+            renderItem={renderTorrentRow}
             refreshControl={
               <RefreshControl
                 refreshing={isPullRefreshing}
@@ -2256,6 +2181,8 @@ export default function TorrentsScreen() {
             windowSize={10}
           />
         )}
+
+        {isUpdating && hasList && <UpdatingPill top={headerHeight + spacing.sm} />}
 
         {selectMode && selectedHashes.size > 0 && (
           // Floating control (functional layer): interactive glass where enabled.
@@ -2770,6 +2697,11 @@ const styles = StyleSheet.create({
     left: undefined,
     right: undefined,
   },
+  // Sets the header apart from the cards when there is no glass to do it.
+  headerContainerSolid: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    ...shadows.small,
+  },
   searchCard: {
     borderRadius: borderRadius.medium,
     paddingHorizontal: SIDE_GUTTER,
@@ -2876,17 +2808,6 @@ const styles = StyleSheet.create({
   selectionCount: {
     ...typography.bodySemibold,
     padding: spacing.xs,
-  },
-  torrentItemContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    width: '100%',
-  },
-  checkbox: {
-    padding: 12,
-    paddingRight: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   bulkActionsBar: {
     position: 'absolute',

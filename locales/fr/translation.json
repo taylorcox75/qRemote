@@ -1,5 +1,6 @@
 {
   "common": {
+    "updating": "Mise à jour…",
     "retry": "Réessayer",
     "cancel": "Annuler",
     "close": "Fermer",

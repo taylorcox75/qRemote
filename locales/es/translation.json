@@ -1,5 +1,6 @@
 {
   "common": {
+    "updating": "Actualizando…",
     "retry": "Reintentar",
     "cancel": "Cancelar",
     "close": "Cerrar",
