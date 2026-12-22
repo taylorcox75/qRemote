@@ -1,4 +1,5 @@
 import {
+  compareByEta,
   getStateColor,
   getStateLabel,
   hasEta,
@@ -372,5 +373,31 @@ describe('isTorrentCompleted', () => {
   it('returns false for a download-side state below 100% progress', () => {
     expect(isTorrentCompleted('stoppedDL', 0.5)).toBe(false);
     expect(isTorrentCompleted('downloading', 0.99)).toBe(false);
+  });
+});
+
+describe('compareByEta', () => {
+  const torrent = (name: string, state: string, progress: number, eta: number) => ({
+    name,
+    state,
+    progress,
+    eta,
+  });
+  const list = [
+    torrent('no eta', 'stalledDL', 0.5, 8640000),
+    torrent('seeding', 'uploading', 1, 10),
+    torrent('slow', 'downloading', 0.1, 900),
+    torrent('paused', 'stoppedDL', 0.9, 5),
+    torrent('fast', 'downloading', 0.9, 60),
+  ];
+  const sorted = (direction: 'asc' | 'desc') =>
+    [...list].sort((a, b) => compareByEta(a, b, direction)).map((t) => t.name);
+
+  it('puts the next download to finish first, then seeding, then those without an ETA', () => {
+    expect(sorted('asc')).toEqual(['fast', 'slow', 'seeding', 'no eta', 'paused']);
+  });
+
+  it('keeps torrents without an ETA last when reversed', () => {
+    expect(sorted('desc')).toEqual(['slow', 'fast', 'seeding', 'no eta', 'paused']);
   });
 });

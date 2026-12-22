@@ -1,5 +1,6 @@
 {
   "common": {
+    "updating": "正在更新…",
     "retry": "重试",
     "cancel": "取消",
     "close": "关闭",
@@ -1190,7 +1191,8 @@
     "ulRatio": "上传比",
     "priority": "优先级",
     "dlSpeed": "下载速度",
-    "ulSpeed": "上传速度"
+    "ulSpeed": "上传速度",
+    "eta": "剩余时间"
   },
   "toast": {
     "pluginAddDefaultOptions": "已通过其搜索插件添加，并使用 qBittorrent 的默认选项——此版本无法对其应用保存路径、分类或标签。",

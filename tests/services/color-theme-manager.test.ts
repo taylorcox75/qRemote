@@ -2,6 +2,15 @@ jest.mock('@/services/storage', () => ({
   storageService: {
     getPreferences: jest.fn().mockResolvedValue({}),
     savePreferences: jest.fn().mockResolvedValue(undefined),
+    // Like the real one: merge into the stored preferences, then save the lot
+    // (through JSON, which is what drops undefined keys).
+    updatePreferences: async (
+      patch: (current: Record<string, unknown>) => Record<string, unknown>,
+    ) => {
+      const { storageService: storage } = jest.requireMock('@/services/storage');
+      const current = await storage.getPreferences();
+      return storage.savePreferences(JSON.parse(JSON.stringify({ ...current, ...patch(current) })));
+    },
   },
 }));
 

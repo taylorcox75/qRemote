@@ -202,9 +202,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const persistThemeMode = async (mode: ThemeMode, effectiveDark: boolean) => {
     try {
-      const preferences = await storageService.getPreferences();
-      await storageService.savePreferences({
-        ...preferences,
+      await storageService.updatePreferences({
         themeMode: mode,
         // Keep the legacy `theme` key in sync so older code paths and
         // exported settings still reflect the current appearance.

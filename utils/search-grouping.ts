@@ -142,12 +142,38 @@ function isTrackerKey(key: string): boolean {
   return key === 'tr' || /^tr\.\d+$/.test(key);
 }
 
+/** How two spellings of one tracker compare: scheme/host case and a trailing slash don't matter. */
+function trackerKey(tracker: string): string {
+  return tracker
+    .trim()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, (origin) => origin.toLowerCase())
+    .replace(/\/$/, '');
+}
+
+/** Every tracker URL a magnet link carries, decoded. */
+function magnetTrackers(magnet: string): string[] {
+  return (magnetTokens(magnet)?.tokens ?? [])
+    .map(tokenParts)
+    .filter(({ key, value }) => isTrackerKey(key) && value.trim())
+    .map(({ value }) => value.trim());
+}
+
+/** The v2 topic (`urn:btmh:`) of a magnet, lowercased — what tells v2-only magnets apart. */
+function extractBtmh(magnet: string): string | null {
+  for (const token of magnetTokens(magnet)?.tokens ?? []) {
+    const { key, value } = tokenParts(token);
+    const match = /^xt(\.\d+)?$/.test(key) && /^urn:btmh:(.+)$/i.exec(value.trim());
+    if (match) return match[1].trim().toLowerCase();
+  }
+  return null;
+}
+
 /**
  * Merge several magnet links for the SAME torrent into one carrying every
  * tracker. The first magnet supplies `xt`, `dn` and every other parameter
  * verbatim; trackers from the others (and `extraTrackers`, plain URLs) are
- * appended once each, compared on their decoded text. Anything that isn't a
- * magnet — or whose `btih` differs from the first magnet's — is ignored, so two
+ * appended once each (compared by `trackerKey`). Anything that isn't a
+ * magnet — or whose v1/v2 hash differs from the first magnet's — is ignored, so two
  * different torrents can never be fused. Returns '' when no magnet was given.
  */
 export function mergeMagnets(magnetUrls: string[], extraTrackers: string[] = []): string {
@@ -159,30 +185,31 @@ export function mergeMagnets(magnetUrls: string[], extraTrackers: string[] = [])
   if (parsed.length === 0) return '';
 
   const [first, ...others] = parsed;
-  const firstHash = extractBtih(first.url);
+  const topic = (url: string) => extractBtih(url) ?? extractBtmh(url);
+  const firstHash = topic(first.url);
   const tokens = [...first.magnet.tokens];
   const seen = new Set<string>();
   for (const token of tokens) {
     const { key, value } = tokenParts(token);
-    if (isTrackerKey(key) && value.trim()) seen.add(value.trim());
+    if (isTrackerKey(key) && value.trim()) seen.add(trackerKey(value));
   }
 
   for (const { url, magnet } of others) {
-    const hash = extractBtih(url);
+    const hash = topic(url);
     if (firstHash && hash && hash !== firstHash) continue;
     for (const token of magnet.tokens) {
       const { key, value } = tokenParts(token);
-      const tracker = value.trim();
-      if (!isTrackerKey(key) || !tracker || seen.has(tracker)) continue;
-      seen.add(tracker);
-      tokens.push(token);
+      if (!isTrackerKey(key) || !value.trim() || seen.has(trackerKey(value))) continue;
+      seen.add(trackerKey(value));
+      // Always a plain `tr`: another magnet's `tr.1` could collide with the first's.
+      tokens.push(`tr=${token.slice(token.indexOf('=') + 1)}`);
     }
   }
 
   for (const extra of extraTrackers) {
     const tracker = extra.trim();
-    if (!tracker || seen.has(tracker)) continue;
-    seen.add(tracker);
+    if (!tracker || seen.has(trackerKey(tracker))) continue;
+    seen.add(trackerKey(tracker));
     tokens.push(`tr=${encodeURIComponent(tracker)}`);
   }
 
@@ -383,10 +410,16 @@ export function singletonGroups(results: SearchResult[]): SearchResultGroup[] {
 // ───────────────────────────────────────────────────────────── adding a group ──
 
 /**
- * Trackers worth attaching to a torrent added from a group made of `.torrent`
- * links: everything the resolver learned from the OTHER members that the
- * primary's own file doesn't already list, together with the torrent ID to
- * attach them to. Null when there is nothing to add or no ID to add it to.
+ * Trackers worth attaching after adding a group's `.torrent` primary: every
+ * tracker the OTHER members are known to carry (read from their `.torrent` by
+ * the resolver, or straight out of a magnet) that the primary's own file doesn't
+ * already list, with the torrent ID to attach them to. Null when there is
+ * nothing to add or no ID to add it to.
+ *
+ * The primary's own hash may be unknown (qBit < 5.2 can't resolve it), so the ID
+ * can come from another member. That's safe: the top-up waits for a torrent with
+ * exactly that ID, so if the primary turns out to be a different torrent nothing
+ * is attached.
  */
 export function collectGroupTrackers(
   group: SearchResultGroup,
@@ -394,16 +427,21 @@ export function collectGroupTrackers(
 ): { torrentId: string; trackers: string[] } | null {
   if (group.sourceCount < 2) return null;
   const primaryEntry = resolved.get(group.primary.fileUrl);
-  const own = new Set(primaryEntry?.trackers ?? []);
+  const seen = new Set((primaryEntry?.trackers ?? []).map(trackerKey));
   let torrentId = primaryEntry?.torrentId ?? primaryEntry?.hash;
   const extra: string[] = [];
   for (const member of group.members) {
     if (member === group.primary) continue;
-    const entry = resolved.get(member.fileUrl);
+    const magnetHash = extractBtih(member.fileUrl);
+    const entry: ResolvedSource | undefined = magnetHash
+      ? { hash: magnetHash, trackers: magnetTrackers(member.fileUrl) }
+      : resolved.get(member.fileUrl);
     if (!entry) continue;
     torrentId = torrentId ?? entry.torrentId ?? entry.hash;
     for (const tracker of entry.trackers ?? []) {
-      if (!own.has(tracker) && !extra.includes(tracker)) extra.push(tracker);
+      if (seen.has(trackerKey(tracker))) continue;
+      seen.add(trackerKey(tracker));
+      extra.push(tracker);
     }
   }
   return torrentId && extra.length > 0 ? { torrentId, trackers: extra } : null;
@@ -419,21 +457,26 @@ export interface GroupAddPlan {
 
 /**
  * Decide how adding a group works.
- *  - Any magnet member: add ONE merged magnet (`mergeMagnets`) carrying every
- *    member magnet's trackers, plus trackers the resolver read out of `.torrent`
- *    members of the same hash — no follow-up needed.
- *  - Otherwise: add the primary as usual, and top its trackers up afterwards
- *    from the other members (`collectGroupTrackers`).
+ *  - The primary is a magnet: add ONE merged magnet (`mergeMagnets`) carrying
+ *    every member magnet's trackers, plus trackers the resolver read out of
+ *    `.torrent` members of the same hash — no follow-up needed.
+ *  - The primary is a `.torrent`/plugin link: add exactly that, and top its
+ *    trackers up afterwards from the other members (`collectGroupTrackers`).
+ *    It is never swapped for a member's magnet: the file brings its metadata and
+ *    its own tracker, and the magnet may only share its name and size (#348).
+ *  - Unless `canAddPrimary` is false (see `canAddPrimaryLink`): then a member
+ *    magnet is used if there is one.
  * A group of one is just its primary.
  */
 export function planGroupAdd(
   group: SearchResultGroup,
   resolved: ReadonlyMap<string, ResolvedSource> = EMPTY_RESOLVED,
+  canAddPrimary = true,
 ): GroupAddPlan {
   if (group.sourceCount < 2) return { result: group.primary, trackerFollowUp: null };
 
   const magnets = group.members.filter((member) => isMagnetLink(member.fileUrl));
-  if (magnets.length > 0) {
+  if (magnets.length > 0 && (isMagnetLink(group.primary.fileUrl) || !canAddPrimary)) {
     const groupHash = group.hash ?? extractBtih(magnets[0].fileUrl);
     const torrentTrackers: string[] = [];
     for (const member of group.members) {

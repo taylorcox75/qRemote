@@ -179,9 +179,15 @@ describe('TransferScreen — states', () => {
     expect(screen.getByText('common.loading')).toBeTruthy();
   });
 
-  it('shows a loading state while recovering from background', async () => {
-    await setup({}, {}, { isRecoveringFromBackground: true });
+  it('shows a loading state while recovering from background with nothing to show', async () => {
+    await setup({ transferInfo: null }, {}, { isRecoveringFromBackground: true });
     expect(screen.getByText('common.loading')).toBeTruthy();
+  });
+
+  it('keeps the stats on screen while recovering from background', async () => {
+    await setup({}, {}, { isRecoveringFromBackground: true });
+    expect(screen.queryByText('common.loading')).toBeNull();
+    expect(screen.getByText('screens.transfer.allTime')).toBeTruthy();
   });
 
   it('shows the persisted error with a retry', async () => {

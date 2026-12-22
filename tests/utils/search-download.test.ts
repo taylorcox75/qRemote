@@ -1,4 +1,5 @@
 import {
+  canAddPrimaryLink,
   getPrefilledDownloader,
   getResultDownloader,
   isAggregatorResult,
@@ -153,5 +154,28 @@ describe('getPrefilledDownloader', () => {
     expect(getPrefilledDownloader([], prefilled)).toBeUndefined();
     expect(getPrefilledDownloader([HTML_URL], null)).toBeUndefined();
     expect(getPrefilledDownloader([HTML_URL], undefined)).toBeUndefined();
+  });
+});
+
+describe('canAddPrimaryLink', () => {
+  const v4 = { supportsFetchMetadataDownloader: false, supportsSearchDownloadTorrent: false };
+  const v51 = { supportsFetchMetadataDownloader: false, supportsSearchDownloadTorrent: true };
+  const v52 = { supportsFetchMetadataDownloader: true, supportsSearchDownloadTorrent: true };
+
+  it('accepts any link that needs no plugin', () => {
+    expect(canAddPrimaryLink(undefined, v4, true)).toBe(true);
+  });
+
+  it('rejects a plugin link on 4.x, which cannot fetch it', () => {
+    expect(canAddPrimaryLink('limetorrents', v4, false)).toBe(false);
+  });
+
+  it('on 5.0–5.1 accepts a plugin link only when there are no add options to lose', () => {
+    expect(canAddPrimaryLink('limetorrents', v51, true)).toBe(false);
+    expect(canAddPrimaryLink('limetorrents', v51, false)).toBe(true);
+  });
+
+  it('accepts it whenever the server keeps the add options', () => {
+    expect(canAddPrimaryLink('limetorrents', v52, true)).toBe(true);
   });
 });

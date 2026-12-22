@@ -4,6 +4,7 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useMemo,
   useRef,
   ReactNode,
 } from 'react';
@@ -75,7 +76,7 @@ async function fetchTransferInfo(queryClient: QueryClient): Promise<GlobalTransf
 }
 
 export function TransferProvider({ children }: { children: ReactNode }) {
-  const { isConnected } = useServer();
+  const { isConnected, isReconnecting } = useServer();
   const queryClient = useQueryClient();
 
   const appStateRef = useRef(AppState.currentState);
@@ -106,10 +107,22 @@ export function TransferProvider({ children }: { children: ReactNode }) {
     }
   }, [dataUpdatedAt]);
 
-  // Remove cached data when disconnected
+  // Refresh right after an automatic re-login — see TorrentContext.tsx.
+  const wasReconnectingRef = useRef(false);
+  useEffect(() => {
+    const wasReconnecting = wasReconnectingRef.current;
+    wasReconnectingRef.current = isReconnecting;
+    if (!wasReconnecting || isReconnecting || !isConnected) return;
+    queryClient.invalidateQueries({ queryKey: ['transfer'] });
+  }, [isReconnecting, isConnected, queryClient]);
+
+  // Remove cached data when disconnected. Switching servers disconnects first,
+  // so this also keeps one server's preferences (alt limits, RSS tab) from
+  // being shown for the next one while they are still "fresh".
   useEffect(() => {
     if (!isConnected) {
       queryClient.removeQueries({ queryKey: ['transfer'] });
+      queryClient.removeQueries({ queryKey: PREFERENCES_KEY });
     }
   }, [isConnected, queryClient]);
 
@@ -228,24 +241,34 @@ export function TransferProvider({ children }: { children: ReactNode }) {
   const transferInfo = isConnected ? (transferData ?? null) : null;
   const error = isRecoveringState ? null : queryError ? getErrorMessage(queryError) : null;
 
-  return (
-    <TransferContext.Provider
-      value={{
-        transferInfo,
-        isLoading: queryIsLoading,
-        error,
-        isRecoveringFromBackground: isRecoveringState,
-        refresh,
-        toggleAlternativeSpeedLimits,
-        setDownloadLimit,
-        setUploadLimit,
-        setAltDownloadLimit,
-        setAltUploadLimit,
-      }}
-    >
-      {children}
-    </TransferContext.Provider>
+  const value = useMemo<TransferContextType>(
+    () => ({
+      transferInfo,
+      isLoading: queryIsLoading,
+      error,
+      isRecoveringFromBackground: isRecoveringState,
+      refresh,
+      toggleAlternativeSpeedLimits,
+      setDownloadLimit,
+      setUploadLimit,
+      setAltDownloadLimit,
+      setAltUploadLimit,
+    }),
+    [
+      transferInfo,
+      queryIsLoading,
+      error,
+      isRecoveringState,
+      refresh,
+      toggleAlternativeSpeedLimits,
+      setDownloadLimit,
+      setUploadLimit,
+      setAltDownloadLimit,
+      setAltUploadLimit,
+    ],
   );
+
+  return <TransferContext.Provider value={value}>{children}</TransferContext.Provider>;
 }
 
 export function useTransfer() {

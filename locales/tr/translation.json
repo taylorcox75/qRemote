@@ -1,5 +1,6 @@
 {
   "common": {
+    "updating": "Güncelleniyor…",
     "retry": "Tekrar Dene",
     "cancel": "İptal",
     "close": "Kapat",
@@ -1211,7 +1212,8 @@
     "ulRatio": "Gönderme Oranı",
     "priority": "Öncelik",
     "dlSpeed": "İndirme Hızı",
-    "ulSpeed": "Gönderme Hızı"
+    "ulSpeed": "Gönderme Hızı",
+    "eta": "Kalan Süre"
   },
   "toast": {
     "pluginAddDefaultOptions": "Arama eklentisi üzerinden qBittorrent'in varsayılan seçenekleriyle eklendi — bu sürüm kaydetme yolunu, kategoriyi veya etiketleri uygulayamaz.",

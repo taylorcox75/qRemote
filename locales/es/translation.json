@@ -1,5 +1,6 @@
 {
   "common": {
+    "updating": "Actualizando…",
     "retry": "Reintentar",
     "cancel": "Cancelar",
     "close": "Cerrar",
@@ -1190,7 +1191,8 @@
     "ulRatio": "Ratio UL",
     "priority": "Prioridad",
     "dlSpeed": "Vel. DL",
-    "ulSpeed": "Vel. UL"
+    "ulSpeed": "Vel. UL",
+    "eta": "ETA"
   },
   "toast": {
     "pluginAddDefaultOptions": "Añadido mediante su plugin de búsqueda con las opciones predeterminadas de qBittorrent: esta versión no puede aplicarle la ruta de guardado, la categoría ni las etiquetas.",

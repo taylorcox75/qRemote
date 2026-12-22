@@ -59,10 +59,7 @@ export default function AddTorrentDialogueSettingsScreen() {
           };
           setFields(normalized);
           if (stored.source === false) {
-            await storageService.savePreferences({
-              ...prefs,
-              addTorrentDialogueFields: normalized,
-            });
+            await storageService.updatePreferences({ addTorrentDialogueFields: normalized });
           }
         } catch {
           setUseFull(false);
@@ -78,8 +75,7 @@ export default function AddTorrentDialogueSettingsScreen() {
     value: AppPreferences[K],
   ) => {
     try {
-      const prefs = await storageService.getPreferences();
-      await storageService.savePreferences({ ...prefs, [key]: value });
+      await storageService.updatePreferences({ [key]: value });
     } catch {
       // Ignore save errors
     }

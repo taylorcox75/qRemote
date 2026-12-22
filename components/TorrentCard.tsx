@@ -17,6 +17,7 @@ import {
   formatProgress,
   formatAvailability,
 } from '@/utils/format';
+import { QualityBadge } from '@/components/QualityBadge';
 import { spacing, borderRadius } from '@/constants/spacing';
 import { shadows } from '@/constants/shadows';
 import { ExpandedCardField, DEFAULT_PREFERENCES } from '@/types/preferences';
@@ -368,10 +369,13 @@ function TorrentCardInner({
         )}
       </View>
 
-      {/* Always-on: percent · ETA · up speed · down speed · ratio */}
-      <Text style={[styles.statusText, { color: colors.textSecondary }]} numberOfLines={1}>
-        {statusLine}
-      </Text>
+      {/* Always-on: resolution badge (when the name tells) · percent · ETA · up speed · down speed · ratio */}
+      <View style={styles.statusRow}>
+        <QualityBadge name={torrent.name} />
+        <Text style={[styles.statusText, { color: colors.textSecondary }]} numberOfLines={1}>
+          {statusLine}
+        </Text>
+      </View>
 
       {/* Progress bar + filled circular pause/play button */}
       <View style={styles.progressRow}>
@@ -594,7 +598,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 2,
   },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
   statusText: {
+    flexShrink: 1,
     fontSize: 12,
     fontWeight: '400',
     marginTop: 1,

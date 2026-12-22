@@ -121,3 +121,33 @@ describe('TransferContext malformed transfer/info (#334)', () => {
     expect(Object.keys(latest!.transferInfo!)).not.toContain('0');
   });
 });
+
+describe('TransferContext server switch', () => {
+  it("does not show the previous server's alt limits after switching", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let latest: ReturnType<typeof useTransfer> | undefined;
+    const tree = () => (
+      <QueryClientProvider client={queryClient}>
+        <TransferProvider>
+          <Consumer onRender={(ctx) => (latest = ctx)} />
+        </TransferProvider>
+      </QueryClientProvider>
+    );
+    const setConnected = (isConnected: boolean) =>
+      jest
+        .mocked(useServer)
+        .mockReturnValue({ isConnected } as unknown as ReturnType<typeof useServer>);
+
+    jest.mocked(applicationApi.getPreferences).mockResolvedValue({ alt_dl_limit: 111 } as never);
+    const view = await render(tree());
+    await waitFor(() => expect(latest!.transferInfo?.alt_dl_limit).toBe(111));
+
+    // connectToServer drops the connection first, then logs in to the new server.
+    setConnected(false);
+    await view.rerender(tree());
+    jest.mocked(applicationApi.getPreferences).mockResolvedValue({ alt_dl_limit: 222 } as never);
+    setConnected(true);
+    await view.rerender(tree());
+    await waitFor(() => expect(latest!.transferInfo?.alt_dl_limit).toBe(222));
+  });
+});

@@ -22,6 +22,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
+import { QualityBadge } from '@/components/QualityBadge';
 import { useTheme } from '@/context/ThemeContext';
 import { SearchResult } from '@/types/api';
 import { formatSize, formatDate } from '@/utils/format';
@@ -36,6 +37,8 @@ interface SearchResultRowProps {
    * proxying plugin like Prowlarr/Jackett) — see resultTrackerLabel. */
   isAggregatedSource?: boolean;
   onAdd: (result: SearchResult) => void;
+  /** Holding + : add right away, skipping the add dialogue (#294). */
+  onQuickAdd?: (result: SearchResult) => void;
   onLongPress?: (result: SearchResult) => void;
   onOpenLink?: (url: string) => void;
   onCopyUrl?: (url: string) => void;
@@ -62,6 +65,7 @@ export function SearchResultRow({
   result,
   isAggregatedSource,
   onAdd,
+  onQuickAdd,
   onLongPress,
   onOpenLink,
   onCopyUrl,
@@ -102,6 +106,7 @@ export function SearchResultRow({
           {/* Line 2: health dot + meta */}
           <View style={styles.statusRow}>
             <View style={[styles.stateDot, { backgroundColor: dotColor }]} />
+            <QualityBadge name={result.fileName} />
             {/* numberOfLines=2, not 1: size/seeders/leechers/host/date can
                 overflow one line once a date is present — wrap instead of
                 silently truncating the date off the end. */}
@@ -136,6 +141,13 @@ export function SearchResultRow({
               haptics.medium();
               onAdd(result);
             }}
+            onLongPress={
+              onQuickAdd &&
+              (() => {
+                haptics.medium();
+                onQuickAdd(result);
+              })
+            }
             disabled={isAdding}
             accessibilityLabel={t('screens.search.addToQueue')}
             style={[

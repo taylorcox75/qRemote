@@ -73,6 +73,23 @@ export function planPluginUrlAdd(
   return 'plainAdd';
 }
 
+/**
+ * Whether a group of duplicates can be added through its primary's own link.
+ * False when only a member magnet will do: the server can't fetch a plugin link
+ * at all (4.x), or fetches it without any add options (`search/downloadTorrent`,
+ * 5.0–5.1) while the user gets to choose some (`keepsOptions` — the add dialogue
+ * and the cart), which would silently drop their save path, category and tags.
+ */
+export function canAddPrimaryLink(
+  downloader: string | undefined,
+  features: Pick<ApiFeatures, 'supportsFetchMetadataDownloader' | 'supportsSearchDownloadTorrent'>,
+  keepsOptions: boolean,
+): boolean {
+  if (!downloader) return true;
+  const plan = planPluginUrlAdd(downloader, features);
+  return plan === 'addWithDownloader' || (plan === 'searchDownloadTorrent' && !keepsOptions);
+}
+
 /** The URL an add dialog was pre-filled with from Search, and the plugin that must fetch it. */
 export interface PrefilledPlugin {
   url: string;

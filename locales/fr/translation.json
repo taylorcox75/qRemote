@@ -1,5 +1,6 @@
 {
   "common": {
+    "updating": "Mise à jour…",
     "retry": "Réessayer",
     "cancel": "Annuler",
     "close": "Fermer",
@@ -1190,7 +1191,8 @@
     "ulRatio": "Ratio UL",
     "priority": "Priorité",
     "dlSpeed": "Vit. DL",
-    "ulSpeed": "Vit. UL"
+    "ulSpeed": "Vit. UL",
+    "eta": "ETA"
   },
   "toast": {
     "pluginAddDefaultOptions": "Ajouté via son plugin de recherche avec les options par défaut de qBittorrent : cette version ne peut pas lui appliquer le chemin de sauvegarde, la catégorie ni les étiquettes.",

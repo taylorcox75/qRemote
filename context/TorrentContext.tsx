@@ -10,6 +10,7 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useMemo,
   useRef,
   ReactNode,
 } from 'react';
@@ -22,6 +23,7 @@ import { getErrorMessage } from '@/utils/error';
 import { useReactiveReconnect } from '@/hooks/useReactiveReconnect';
 import { LONG_BACKGROUND_THRESHOLD_MS } from '@/constants/timing';
 import { runAfterInteractions } from '@/utils/afterInteractions';
+import { applyMainData, EMPTY_SYNC_STATE, SyncState } from '@/utils/main-data';
 
 interface TorrentContextType {
   torrents: TorrentInfo[];
@@ -36,24 +38,17 @@ interface TorrentContextType {
   initialLoadComplete: boolean;
 }
 
-interface SyncState {
-  torrents: TorrentInfo[];
-  categories: { [name: string]: Category };
-  tags: string[];
-  serverState: Partial<ServerState> | null;
-}
-
-const EMPTY_STATE: SyncState = { torrents: [], categories: {}, tags: [], serverState: null };
-
 const TorrentContext = createContext<TorrentContextType | undefined>(undefined);
 
 export function TorrentProvider({ children }: { children: ReactNode }) {
-  const { isConnected } = useServer();
+  const { isConnected, isReconnecting } = useServer();
   const queryClient = useQueryClient();
 
   const ridRef = useRef(0);
-  const stateRef = useRef<SyncState>({ ...EMPTY_STATE });
+  const stateRef = useRef<SyncState>(EMPTY_SYNC_STATE);
   const syncVersionRef = useRef(0);
+  const requestSeqRef = useRef(0);
+  const appliedSeqRef = useRef(0);
 
   const appStateRef = useRef(AppState.currentState);
   const lastActiveTime = useRef(Date.now());
@@ -72,88 +67,17 @@ export function TorrentProvider({ children }: { children: ReactNode }) {
   const syncQueryFn = useCallback(async (): Promise<SyncState> => {
     const version = syncVersionRef.current;
     const currentRid = ridRef.current;
+    const seq = ++requestSeqRef.current;
     const data: MainData = await syncApi.getMainData(currentRid);
 
-    // A newer sync was requested while this one was in-flight — discard side-effects
-    if (version !== syncVersionRef.current) {
+    // A full re-sync was requested while this one was in-flight, or a newer
+    // sync (e.g. right after an action) already answered — discard side-effects
+    if (version !== syncVersionRef.current || seq < appliedSeqRef.current) {
       return stateRef.current;
     }
+    appliedSeqRef.current = seq;
 
-    const isFullUpdate = data.full_update || currentRid === 0;
-    let state: SyncState;
-
-    if (isFullUpdate) {
-      const torrentsArray = data.torrents ? Object.values(data.torrents) : [];
-      const validTorrents = torrentsArray.filter((t) => {
-        if (!t || !t.hash) return false;
-        if (typeof t.progress !== 'number' || isNaN(t.progress)) t.progress = 0;
-        return true;
-      });
-
-      state = {
-        torrents: validTorrents,
-        categories: data.categories ?? {},
-        tags: data.tags ?? [],
-        serverState: data.server_state ?? null,
-      };
-    } else {
-      const prev = stateRef.current;
-      let torrents = [...prev.torrents];
-      let categories = { ...prev.categories };
-      let tags = [...prev.tags];
-      let serverState: Partial<ServerState> | null = prev.serverState
-        ? { ...prev.serverState }
-        : null;
-
-      if (data.torrents) {
-        const torrentMap = new Map<string, TorrentInfo>();
-        torrents.forEach((t) => {
-          if (t && t.hash) torrentMap.set(t.hash, t);
-        });
-
-        Object.keys(data.torrents).forEach((hashKey) => {
-          const update = data.torrents![hashKey];
-          const existing = torrentMap.get(hashKey);
-          if (existing) {
-            torrentMap.set(hashKey, { ...existing, ...update, hash: hashKey });
-          } else {
-            if (!update.hash) update.hash = hashKey;
-            torrentMap.set(hashKey, update);
-          }
-        });
-
-        torrents = Array.from(torrentMap.values())
-          .map((t) => {
-            if (typeof t.progress !== 'number' || isNaN(t.progress)) t.progress = 0;
-            return t;
-          })
-          .filter((t) => t && t.hash);
-      }
-
-      if (data.torrents_removed) {
-        torrents = torrents.filter((t) => !data.torrents_removed!.includes(t.hash));
-      }
-
-      if (data.categories) {
-        categories = { ...categories, ...data.categories };
-      }
-      if (data.categories_removed) {
-        data.categories_removed.forEach((name) => delete categories[name]);
-      }
-
-      if (data.tags) {
-        tags = [...new Set([...tags, ...data.tags])];
-      }
-      if (data.tags_removed) {
-        tags = tags.filter((tag) => !data.tags_removed!.includes(tag));
-      }
-
-      if (data.server_state) {
-        serverState = serverState ? { ...serverState, ...data.server_state } : data.server_state;
-      }
-
-      state = { torrents, categories, tags, serverState };
-    }
+    const state = applyMainData(stateRef.current, data, !!data.full_update || currentRid === 0);
 
     ridRef.current = data.rid;
     stateRef.current = state;
@@ -174,7 +98,20 @@ export function TorrentProvider({ children }: { children: ReactNode }) {
     // the client's own retry/backoff (services/api/client.ts) is how a dead
     // server turned into a ~2 minute hang instead of a bounded failure (#254).
     retry: 0,
+    // applyMainData already keeps references for whatever didn't change, so
+    // the default deep comparison of the whole list every 2s is wasted work.
+    structuralSharing: false,
   });
+
+  // Until the first sync succeeds, every retry resets the query to "pending" and
+  // drops its error, so a sync that keeps failing would never surface one. Hold
+  // on to the last failure until data arrives or the connection ends.
+  const [lastSyncError, setLastSyncError] = useState<unknown>(null);
+  useEffect(() => {
+    if (queryError) setLastSyncError(queryError);
+    else if (syncData || !isConnected) setLastSyncError(null);
+  }, [queryError, syncData, isConnected]);
+  const syncError = queryError ?? (isConnected && queryIsLoading ? lastSyncError : null);
 
   // Mark initial load complete once we receive data (persists across disconnects)
   useEffect(() => {
@@ -216,7 +153,7 @@ export function TorrentProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isConnected) {
       ridRef.current = 0;
-      stateRef.current = { ...EMPTY_STATE };
+      stateRef.current = EMPTY_SYNC_STATE;
       syncVersionRef.current++;
       queryClient.removeQueries({ queryKey: ['torrents'] });
     }
@@ -228,6 +165,19 @@ export function TorrentProvider({ children }: { children: ReactNode }) {
   // and a session that died while the app was backgrounded. Cooldown and
   // trigger conditions live in the shared hook.
   useReactiveReconnect(queryError);
+
+  // Sync as soon as an automatic re-login finishes instead of waiting for the
+  // next poll tick. The new session knows nothing of the old rid, so ask for a
+  // full update.
+  const wasReconnectingRef = useRef(false);
+  useEffect(() => {
+    const wasReconnecting = wasReconnectingRef.current;
+    wasReconnectingRef.current = isReconnecting;
+    if (!wasReconnecting || isReconnecting || !isConnected) return;
+    syncVersionRef.current++;
+    ridRef.current = 0;
+    queryClient.invalidateQueries({ queryKey: ['torrents'] });
+  }, [isReconnecting, isConnected, queryClient]);
 
   // AppState handler: background/foreground recovery
   useEffect(() => {
@@ -307,30 +257,39 @@ export function TorrentProvider({ children }: { children: ReactNode }) {
     await queryClient.invalidateQueries({ queryKey: ['torrents'] });
   }, [isConnected, queryClient]);
 
-  const torrents = isConnected ? (syncData?.torrents ?? []) : [];
-  const categories = isConnected ? (syncData?.categories ?? {}) : {};
-  const tags = isConnected ? (syncData?.tags ?? []) : [];
-  const serverState = isConnected ? (syncData?.serverState ?? null) : null;
-  const error = isRecoveringState ? null : queryError ? getErrorMessage(queryError) : null;
+  const { torrents, categories, tags, serverState } =
+    (isConnected ? syncData : undefined) ?? EMPTY_SYNC_STATE;
+  const error = isRecoveringState ? null : syncError ? getErrorMessage(syncError) : null;
 
-  return (
-    <TorrentContext.Provider
-      value={{
-        torrents,
-        categories,
-        tags,
-        serverState,
-        isLoading: queryIsLoading,
-        error,
-        refresh,
-        sync,
-        isRecoveringFromBackground: isRecoveringState,
-        initialLoadComplete,
-      }}
-    >
-      {children}
-    </TorrentContext.Provider>
+  // Memoized so a poll that changed nothing doesn't re-render every consumer.
+  const value = useMemo<TorrentContextType>(
+    () => ({
+      torrents,
+      categories,
+      tags,
+      serverState,
+      isLoading: queryIsLoading,
+      error,
+      refresh,
+      sync,
+      isRecoveringFromBackground: isRecoveringState,
+      initialLoadComplete,
+    }),
+    [
+      torrents,
+      categories,
+      tags,
+      serverState,
+      queryIsLoading,
+      error,
+      refresh,
+      sync,
+      isRecoveringState,
+      initialLoadComplete,
+    ],
   );
+
+  return <TorrentContext.Provider value={value}>{children}</TorrentContext.Provider>;
 }
 
 export function useTorrents() {

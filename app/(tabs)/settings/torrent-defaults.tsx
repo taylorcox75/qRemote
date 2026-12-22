@@ -59,7 +59,7 @@ export default function TorrentDefaultsScreen() {
   const { showToast } = useToast();
 
   const [defaultSortBy, setDefaultSortBy] = useState<
-    'name' | 'size' | 'progress' | 'dlspeed' | 'upspeed' | 'ratio' | 'priority' | 'added_on'
+    'name' | 'size' | 'progress' | 'dlspeed' | 'upspeed' | 'ratio' | 'priority' | 'added_on' | 'eta'
   >('added_on');
   const [defaultSortDirection, setDefaultSortDirection] = useState<'asc' | 'desc'>('desc');
   const [defaultFilter, setDefaultFilter] = useState<string>('all');
@@ -143,6 +143,7 @@ export default function TorrentDefaultsScreen() {
     { label: t('sort.priority'), value: 'priority', icon: 'list-outline' },
     { label: t('sort.dlSpeed'), value: 'dlspeed', icon: 'download-outline' },
     { label: t('sort.ulSpeed'), value: 'upspeed', icon: 'arrow-up-outline' },
+    { label: t('sort.eta'), value: 'eta', icon: 'hourglass-outline' },
     { label: t('sort.dateAdded'), value: 'added_on', icon: 'calendar-outline' },
   ];
 
@@ -276,7 +277,7 @@ export default function TorrentDefaultsScreen() {
       setPauseOnAdd(serverPauseOnAdd);
       // Keep local cache in sync with what we just read
       if (serverPrefs && prefs.pauseOnAdd !== serverPauseOnAdd) {
-        await storageService.savePreferences({ ...prefs, pauseOnAdd: serverPauseOnAdd });
+        await storageService.updatePreferences({ pauseOnAdd: serverPauseOnAdd });
       }
       setDefaultSavePath(prefs.defaultSavePath || '');
       setAutoCategorizeByTracker(prefs.autoCategorizeByTracker || false);
@@ -335,9 +336,7 @@ export default function TorrentDefaultsScreen() {
       const serverPath = await applicationApi.getDefaultSavePath();
       if (serverPath) {
         setDefaultSavePath(serverPath);
-        const prefs = await storageService.getPreferences();
-        prefs.defaultSavePath = serverPath;
-        await storageService.savePreferences(prefs);
+        await storageService.updatePreferences({ defaultSavePath: serverPath });
       }
     } catch {
       // Ignore if not connected or API error
@@ -359,8 +358,7 @@ export default function TorrentDefaultsScreen() {
     value: AppPreferences[K],
   ) => {
     try {
-      const prefs = await storageService.getPreferences();
-      await storageService.savePreferences({ ...prefs, [key]: value });
+      await storageService.updatePreferences({ [key]: value });
     } catch {
       // Ignore save errors
     }
@@ -439,7 +437,7 @@ export default function TorrentDefaultsScreen() {
           if (Object.prototype.hasOwnProperty.call(colorsMap, originalName)) {
             colorsMap[newName] = colorsMap[originalName];
             delete colorsMap[originalName];
-            await storageService.savePreferences({ ...prefs, categoryColors: colorsMap });
+            await storageService.updatePreferences({ categoryColors: colorsMap });
             setCategoryColors(colorsMap);
           }
         } catch {

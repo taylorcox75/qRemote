@@ -1,5 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Text, StyleSheet, Animated, TouchableOpacity, Platform, StatusBar } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Text,
+  StyleSheet,
+  Animated,
+  PanResponder,
+  TouchableOpacity,
+  Platform,
+  StatusBar,
+} from 'react-native';
 import { useSafeAreaInsets, initialWindowMetrics } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +18,12 @@ import { shadows } from '@/constants/shadows';
 import { spacing, borderRadius } from '@/constants/spacing';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
+
+/** Upward travel before a touch counts as a swipe rather than a tap. */
+const SWIPE_START = 6;
+/** Let go past this distance, or this fast (px/ms), and the toast is dismissed. */
+const SWIPE_DISMISS_DISTANCE = 24;
+const SWIPE_DISMISS_VELOCITY = 0.3;
 
 interface ToastProps {
   message: string;
@@ -40,7 +54,12 @@ export function Toast({
   const [translateY] = useState(() => new Animated.Value(-100));
   const [opacity] = useState(() => new Animated.Value(0));
 
+  // A tap, a swipe and the timer can all ask to hide; only the first counts, so
+  // a late one can't take down the toast that came after this one.
+  const hidingRef = useRef(false);
   const hide = useCallback(() => {
+    if (hidingRef.current) return;
+    hidingRef.current = true;
     Animated.parallel([
       Animated.timing(translateY, {
         toValue: -100,
@@ -56,6 +75,38 @@ export function Toast({
       onHide?.();
     });
   }, [translateY, opacity, onHide]);
+
+  const hideRef = useRef(hide);
+  useEffect(() => {
+    hideRef.current = hide;
+  }, [hide]);
+
+  // Swipe up to dismiss (#301). The toast follows the finger upward only, and
+  // springs back when the swipe is too short. Capturing lets it start on top of
+  // the tappable body and the close button.
+  const [panResponder] = useState(() => {
+    const settle = () => {
+      if (hidingRef.current) return;
+      Animated.spring(translateY, {
+        toValue: 0,
+        tension: 40,
+        friction: 8,
+        useNativeDriver: true,
+      }).start();
+    };
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_event, { dx, dy }) =>
+        dy < -SWIPE_START && Math.abs(dy) > Math.abs(dx),
+      onPanResponderMove: (_event, { dy }) => {
+        if (!hidingRef.current) translateY.setValue(Math.min(0, dy));
+      },
+      onPanResponderRelease: (_event, { dy, vy }) => {
+        if (dy < -SWIPE_DISMISS_DISTANCE || vy < -SWIPE_DISMISS_VELOCITY) hideRef.current();
+        else settle();
+      },
+      onPanResponderTerminate: settle,
+    });
+  });
 
   useEffect(() => {
     // Slide in
@@ -115,6 +166,8 @@ export function Toast({
 
   const toastContent = (
     <Animated.View
+      testID="toast"
+      {...panResponder.panHandlers}
       style={[
         styles.container,
         {

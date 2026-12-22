@@ -12,8 +12,9 @@
  *     trackers end up on one torrent;
  *   - a member's + adds only that member (onAddResult), for when one specific
  *     indexer's copy is wanted;
- *   - cart buttons queue the individual result they sit on (the primary's, for
- *     the row itself).
+ *   - holding either + does the same without the add dialogue (onQuickAdd*, #294);
+ *   - cart buttons mirror the + beside them: the row's own queues the whole group
+ *     (onToggleCartGroup, #343), a member's only that member.
  */
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
@@ -37,6 +38,9 @@ interface SearchResultGroupRowProps {
   onAddGroup: (group: SearchResultGroup) => void;
   /** + on a single result: the lone row of a group of one, or one expanded member. */
   onAddResult: (result: SearchResult) => void;
+  /** Holding + : the same adds, skipping the add dialogue. */
+  onQuickAddGroup: (group: SearchResultGroup) => void;
+  onQuickAddResult: (result: SearchResult) => void;
   /** `group` is passed only for a group of 2+, so the parent can offer a group add. */
   onLongPress: (result: SearchResult, group?: SearchResultGroup) => void;
   onOpenLink: (url: string) => void;
@@ -45,6 +49,8 @@ interface SearchResultGroupRowProps {
   addingUrl: string | null;
   isInCart: (fileUrl: string) => boolean;
   onToggleCart: (result: SearchResult) => void;
+  /** The row's own cart button on a group of 2+; queues every source together. */
+  onToggleCartGroup: (group: SearchResultGroup) => void;
 }
 
 export function SearchResultGroupRow({
@@ -52,12 +58,15 @@ export function SearchResultGroupRow({
   isAggregatedSource,
   onAddGroup,
   onAddResult,
+  onQuickAddGroup,
+  onQuickAddResult,
   onLongPress,
   onOpenLink,
   onCopyUrl,
   addingUrl,
   isInCart,
   onToggleCart,
+  onToggleCartGroup,
 }: SearchResultGroupRowProps) {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -70,6 +79,7 @@ export function SearchResultGroupRow({
         result={primary}
         isAggregatedSource={isAggregatedSource}
         onAdd={onAddResult}
+        onQuickAdd={onQuickAddResult}
         onLongPress={(result) => onLongPress(result)}
         onOpenLink={onOpenLink}
         onCopyUrl={onCopyUrl}
@@ -119,6 +129,7 @@ export function SearchResultGroupRow({
             isAdding={addingUrl === member.fileUrl}
             inCart={isInCart(member.fileUrl)}
             onAdd={onAddResult}
+            onQuickAdd={onQuickAddResult}
             onToggleCart={onToggleCart}
           />
         ))}
@@ -130,12 +141,13 @@ export function SearchResultGroupRow({
       result={primary}
       isAggregatedSource={isAggregatedSource}
       onAdd={() => onAddGroup(group)}
+      onQuickAdd={() => onQuickAddGroup(group)}
       onLongPress={(result) => onLongPress(result, group)}
       onOpenLink={onOpenLink}
       onCopyUrl={onCopyUrl}
       isAdding={addingUrl === primary.fileUrl}
       inCart={isInCart(primary.fileUrl)}
-      onToggleCart={onToggleCart}
+      onToggleCart={() => onToggleCartGroup(group)}
       footer={footer}
     />
   );
@@ -151,6 +163,7 @@ interface SourceRowProps {
   isAdding: boolean;
   inCart: boolean;
   onAdd: (result: SearchResult) => void;
+  onQuickAdd: (result: SearchResult) => void;
   onToggleCart: (result: SearchResult) => void;
 }
 
@@ -161,6 +174,7 @@ function SourceRow({
   isAdding,
   inCart,
   onAdd,
+  onQuickAdd,
   onToggleCart,
 }: SourceRowProps) {
   const { colors } = useTheme();
@@ -190,6 +204,10 @@ function SourceRow({
         onPress={() => {
           haptics.medium();
           onAdd(member);
+        }}
+        onLongPress={() => {
+          haptics.medium();
+          onQuickAdd(member);
         }}
         disabled={isAdding}
         accessibilityLabel={t('screens.search.addToQueue')}

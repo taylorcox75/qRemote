@@ -125,13 +125,15 @@ export const storageService = {
 
       const serversWithPasswords = await Promise.all(
         servers.map(async (server) => {
-          const password = await readSecret(`server_password_${server.id}`);
-          const basicAuthPassword = await readSecret(`server_basic_auth_password_${server.id}`);
-          const apiKey = await readSecret(`server_api_key_${server.id}`);
-          const quiProxyKey = await readSecret(`server_qui_proxy_key_${server.id}`);
-          const customHeaders = parseStoredCustomHeaders(
-            await readSecret(`server_custom_headers_${server.id}`),
-          );
+          const [password, basicAuthPassword, apiKey, quiProxyKey, storedHeaders] =
+            await Promise.all([
+              readSecret(`server_password_${server.id}`),
+              readSecret(`server_basic_auth_password_${server.id}`),
+              readSecret(`server_api_key_${server.id}`),
+              readSecret(`server_qui_proxy_key_${server.id}`),
+              readSecret(`server_custom_headers_${server.id}`),
+            ]);
+          const customHeaders = parseStoredCustomHeaders(storedHeaders);
           return {
             ...server,
             password,

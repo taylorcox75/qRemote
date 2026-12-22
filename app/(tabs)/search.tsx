@@ -91,7 +91,7 @@ import {
   prunePinnedPlugins,
   togglePinnedPlugin,
 } from '@/utils/search-plugins';
-import { getResultDownloader, planPluginUrlAdd } from '@/utils/search-download';
+import { canAddPrimaryLink, getResultDownloader, planPluginUrlAdd } from '@/utils/search-download';
 import {
   GroupAddPlan,
   SearchResultGroup,
@@ -647,8 +647,7 @@ function SearchContent({
     haptics.light();
     setHideZeroSeeders(value);
     try {
-      const prefs = await storageService.getPreferences();
-      await storageService.savePreferences({ ...prefs, searchHideZeroSeeders: value });
+      await storageService.updatePreferences({ searchHideZeroSeeders: value });
     } catch (err: unknown) {
       // The in-memory toggle still works; only persistence across launches is lost.
       clogWarn('SEARCH', `Failed to save hide-zero-seeders preference: ${getErrorMessage(err)}`);
@@ -659,8 +658,7 @@ function SearchContent({
     haptics.light();
     setGroupDuplicates(value);
     try {
-      const prefs = await storageService.getPreferences();
-      await storageService.savePreferences({ ...prefs, searchGroupDuplicates: value });
+      await storageService.updatePreferences({ searchGroupDuplicates: value });
     } catch (err: unknown) {
       // The in-memory toggle still works; only persistence across launches is lost.
       clogWarn('SEARCH', `Failed to save group-duplicates preference: ${getErrorMessage(err)}`);
@@ -671,8 +669,7 @@ function SearchContent({
     haptics.light();
     setSearchInMode(mode);
     try {
-      const prefs = await storageService.getPreferences();
-      await storageService.savePreferences({ ...prefs, searchInMode: mode });
+      await storageService.updatePreferences({ searchInMode: mode });
     } catch (err: unknown) {
       // The in-memory choice still works; only persistence across launches is lost.
       clogWarn('SEARCH', `Failed to save search-in preference: ${getErrorMessage(err)}`);
@@ -763,9 +760,7 @@ function SearchContent({
         // the previous results keep matching their own pattern until then.
         pendingPatternRef.current = pattern;
         await start(pattern, plugin, category);
-        const prefs = await storageService.getPreferences();
-        await storageService.savePreferences({
-          ...prefs,
+        await storageService.updatePreferences({
           lastSearchPlugin: plugin,
           lastSearchCategory: category,
         });
@@ -962,29 +957,48 @@ function SearchContent({
     [instantAddResult, router],
   );
 
+  // `keepsOptions`: the user gets to pick add options (dialogue, cart).
+  const planGroup = useCallback(
+    (group: SearchResultGroup, keepsOptions: boolean) =>
+      planGroupAdd(
+        group,
+        resolvedHashes,
+        canAddPrimaryLink(
+          getResultDownloader(group.primary),
+          { supportsFetchMetadataDownloader, supportsSearchDownloadTorrent },
+          keepsOptions,
+        ),
+      ),
+    [resolvedHashes, supportsFetchMetadataDownloader, supportsSearchDownloadTorrent],
+  );
+
   // + on a grouped row (#267): add every source of the torrent at once — see
   // planGroupAdd for what that means for magnets vs .torrent links.
   const handleAddGroup = useCallback(
     async (group: SearchResultGroup) => {
-      const plan = planGroupAdd(group, resolvedHashes);
+      const opensDialogue = await storageService
+        .getPreferences()
+        .then(getSearchAddOpensDialogue)
+        .catch(() => true);
+      const plan = planGroup(group, opensDialogue);
       await handleAddResult(plan.result, {
         pendingUrl: group.primary.fileUrl,
         trackerFollowUp: plan.trackerFollowUp,
       });
     },
-    [handleAddResult, resolvedHashes],
+    [handleAddResult, planGroup],
   );
 
   // "Add now" in the long-press sheet of a grouped row: same, without the dialogue.
   const instantAddGroup = useCallback(
     async (group: SearchResultGroup) => {
-      const plan = planGroupAdd(group, resolvedHashes);
+      const plan = planGroup(group, false);
       await instantAddResult(plan.result, {
         pendingUrl: group.primary.fileUrl,
         trackerFollowUp: plan.trackerFollowUp,
       });
     },
-    [instantAddResult, resolvedHashes],
+    [instantAddResult, planGroup],
   );
 
   const handleToggleCart = useCallback(
@@ -1000,6 +1014,28 @@ function SearchContent({
       });
     },
     [cart, isAggregatedSource],
+  );
+
+  // Cart button on a grouped row: queue every source, as + does (#343). Keyed by
+  // the primary's link, so the button still shows and toggles its own state.
+  const handleToggleCartGroup = useCallback(
+    (group: SearchResultGroup) => {
+      const { primary } = group;
+      if (!primary.fileUrl) return;
+      const plan = planGroup(group, true);
+      cart.toggle({
+        fileUrl: primary.fileUrl,
+        fileName: primary.fileName,
+        fileSize: primary.fileSize,
+        nbSeeders: primary.nbSeeders ?? 0,
+        indexerLabel: resultTrackerLabel(primary, isAggregatedSource),
+        downloader: getResultDownloader(plan.result),
+        sourceCount: group.sourceCount,
+        addUrl: plan.result.fileUrl,
+        trackerFollowUp: plan.trackerFollowUp,
+      });
+    },
+    [cart, isAggregatedSource, planGroup],
   );
 
   const handleLongPressResult = useCallback((result: SearchResult, group?: SearchResultGroup) => {
@@ -1070,7 +1106,8 @@ function SearchContent({
       {
         label: resultInCart ? t('screens.search.removeFromCart') : t('screens.search.addToCart'),
         icon: resultInCart ? 'cart' : 'cart-outline',
-        onPress: () => handleToggleCart(actionResult),
+        onPress: () =>
+          actionGroup ? handleToggleCartGroup(actionGroup) : handleToggleCart(actionResult),
       },
     ];
     if (actionResult.descrLink) {
@@ -1105,6 +1142,7 @@ function SearchContent({
     actionGroup,
     cart,
     handleToggleCart,
+    handleToggleCartGroup,
     instantAddResult,
     instantAddGroup,
     handleCopyUrl,
@@ -1825,12 +1863,15 @@ function SearchContent({
                   isAggregatedSource={isAggregatedSource}
                   onAddGroup={handleAddGroup}
                   onAddResult={handleAddResult}
+                  onQuickAddGroup={instantAddGroup}
+                  onQuickAddResult={instantAddResult}
                   onLongPress={handleLongPressResult}
                   onOpenLink={handleOpenLink}
                   onCopyUrl={handleCopyUrl}
                   addingUrl={pendingAddUrl}
                   isInCart={cart.has}
                   onToggleCart={handleToggleCart}
+                  onToggleCartGroup={handleToggleCartGroup}
                 />
               </View>
             )}

@@ -183,4 +183,75 @@ describe('TorrentContext', () => {
     // ...but never shows the recovery skeleton for it.
     expect(getLatest().isRecoveringFromBackground).toBe(false);
   });
+
+  it('syncs in full as soon as an automatic re-login finishes', async () => {
+    jest.mocked(syncApi.getMainData).mockResolvedValue(emptyMainData);
+    const queryClient = makeQueryClient();
+    const tree = () => (
+      <QueryClientProvider client={queryClient}>
+        <TorrentProvider>
+          <Consumer onRender={() => {}} />
+        </TorrentProvider>
+      </QueryClientProvider>
+    );
+    const setServer = (isReconnecting: boolean) =>
+      jest
+        .mocked(useServer)
+        .mockReturnValue({ isConnected: true, isReconnecting } as unknown as ReturnType<
+          typeof useServer
+        >);
+    setServer(true);
+    const view = await render(tree());
+    await waitFor(() => expect(syncApi.getMainData).toHaveBeenCalledTimes(1));
+
+    setServer(false);
+    await view.rerender(tree());
+    // Well inside the 2s poll interval, and with rid 0 (new session).
+    await waitFor(() => expect(syncApi.getMainData).toHaveBeenCalledTimes(2), { timeout: 1000 });
+    expect(syncApi.getMainData).toHaveBeenLastCalledWith(0);
+  });
+
+  it('does not re-render consumers when a sync changes nothing', async () => {
+    jest.mocked(syncApi.getMainData).mockResolvedValueOnce(emptyMainData);
+    const onRender = jest.fn();
+    await render(
+      <QueryClientProvider client={makeQueryClient()}>
+        <TorrentProvider>
+          <Consumer onRender={onRender} />
+        </TorrentProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(onRender.mock.lastCall![0].initialLoadComplete).toBe(true));
+    jest
+      .mocked(syncApi.getMainData)
+      .mockResolvedValue({ rid: 2, full_update: false, torrents: {} } as MainData);
+    const renders = onRender.mock.calls.length;
+    await act(async () => {
+      await onRender.mock.lastCall![0].sync();
+    });
+    expect(syncApi.getMainData).toHaveBeenCalledTimes(2);
+    expect(onRender).toHaveBeenCalledTimes(renders);
+  });
+
+  it('keeps reporting the error while a first sync that keeps failing is retried', async () => {
+    jest.mocked(syncApi.getMainData).mockRejectedValueOnce(new Error('Server error 500'));
+    const getLatest = await renderProvider();
+    await waitFor(() => expect(getLatest().error).toBe('Server error 500'));
+
+    // The retry is in flight: the query itself is back to "pending", no error.
+    let answer!: (data: MainData) => void;
+    jest
+      .mocked(syncApi.getMainData)
+      .mockImplementationOnce(() => new Promise<MainData>((resolve) => (answer = resolve)));
+    const retry = getLatest().sync();
+    await waitFor(() => expect(getLatest().isLoading).toBe(true));
+    expect(getLatest().error).toBe('Server error 500');
+
+    await act(async () => {
+      answer(emptyMainData);
+      await retry;
+    });
+    await waitFor(() => expect(getLatest().error).toBeNull());
+    expect(getLatest().isLoading).toBe(false);
+  });
 });

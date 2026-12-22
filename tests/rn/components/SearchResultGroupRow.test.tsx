@@ -59,12 +59,15 @@ async function renderRow(group: SearchResultGroup, overrides: Record<string, unk
     isAggregatedSource: false,
     onAddGroup: jest.fn(),
     onAddResult: jest.fn(),
+    onQuickAddGroup: jest.fn(),
+    onQuickAddResult: jest.fn(),
     onLongPress: jest.fn(),
     onOpenLink: jest.fn(),
     onCopyUrl: jest.fn(),
     addingUrl: null as string | null,
     isInCart: jest.fn(() => false),
     onToggleCart: jest.fn(),
+    onToggleCartGroup: jest.fn(),
     ...overrides,
   };
   await render(<SearchResultGroupRow {...props} />);
@@ -80,6 +83,13 @@ describe('SearchResultGroupRow', () => {
       expect(screen.getByText('Some Movie 2024')).toBeTruthy();
       expect(screen.queryByLabelText('screens.search.expandSources')).toBeNull();
       expect(screen.queryByText(/sourcesCount/)).toBeNull();
+    });
+
+    it('holding + quick-adds that result without the normal add (#294)', async () => {
+      const props = await renderRow(single);
+      await fireEvent(screen.getByLabelText('screens.search.addToQueue'), 'longPress');
+      expect(props.onQuickAddResult).toHaveBeenCalledWith(single.primary);
+      expect(props.onAddResult).not.toHaveBeenCalled();
     });
 
     it('adds just that result, and long-press reports no group', async () => {
@@ -143,17 +153,30 @@ describe('SearchResultGroupRow', () => {
       expect(props.onLongPress).toHaveBeenCalledWith(group.primary, group);
     });
 
+    it('holding + quick-adds the group, or one source (#294)', async () => {
+      const props = await renderRow(makeGroup());
+      await fireEvent.press(screen.getByLabelText('screens.search.expandSources'));
+      const buttons = screen.getAllByLabelText('screens.search.addToQueue');
+      await fireEvent(buttons[0], 'longPress');
+      expect(props.onQuickAddGroup).toHaveBeenCalledWith(props.group);
+      await fireEvent(buttons[2], 'longPress');
+      expect(props.onQuickAddResult).toHaveBeenCalledWith(other);
+    });
+
     it('toggles the cart per result and reflects cart membership', async () => {
       const props = await renderRow(makeGroup(), {
         isInCart: jest.fn((url: string) => url === other.fileUrl),
       });
       await fireEvent.press(screen.getByLabelText('screens.search.expandSources'));
 
-      // Row's cart button is for the primary; one cart button per member follows.
+      // Row's cart button queues the whole group (#343); one per member follows.
       expect(screen.getAllByLabelText('screens.search.addToCart')).toHaveLength(3);
       expect(screen.getAllByLabelText('screens.search.removeFromCart')).toHaveLength(1);
 
       await fireEvent.press(screen.getAllByLabelText('screens.search.addToCart')[0]);
+      expect(props.onToggleCartGroup).toHaveBeenCalledWith(props.group);
+      expect(props.onToggleCart).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getAllByLabelText('screens.search.addToCart')[1]);
       expect(props.onToggleCart).toHaveBeenLastCalledWith(best);
       await fireEvent.press(screen.getByLabelText('screens.search.removeFromCart'));
       expect(props.onToggleCart).toHaveBeenLastCalledWith(other);

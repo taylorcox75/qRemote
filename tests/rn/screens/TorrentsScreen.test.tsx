@@ -76,6 +76,16 @@ jest.mock('@/services/storage', () => ({
   storageService: {
     getPreferences: jest.fn().mockResolvedValue({}),
     savePreferences: jest.fn().mockResolvedValue(undefined),
+    // Like the real one: merge into the stored preferences, then save the lot.
+    updatePreferences: async (
+      patch:
+        Record<string, unknown> | ((current: Record<string, unknown>) => Record<string, unknown>),
+    ) => {
+      const { storageService } = jest.requireMock('@/services/storage');
+      const current = await storageService.getPreferences();
+      const resolved = typeof patch === 'function' ? patch(current) : patch;
+      return storageService.savePreferences({ ...current, ...resolved });
+    },
   },
 }));
 
@@ -223,5 +233,91 @@ describe('TorrentsScreen — not-connected panel vs. skeleton (#252)', () => {
       expect(screen.getAllByTestId('skeleton-torrent-card').length).toBeGreaterThan(0),
     );
     expect(screen.queryByTestId('quick-connect-panel')).toBeNull();
+  });
+});
+
+describe('TorrentsScreen — list', () => {
+  const torrent = (hash: string, name: string) => ({
+    hash,
+    name,
+    state: 'stalledUP',
+    progress: 1,
+    dlspeed: 0,
+    upspeed: 0,
+    added_on: 1,
+    size: 1,
+    tags: '',
+    category: '',
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetServers.mockResolvedValue([baseServer]);
+    mockUseServer.mockReturnValue({ ...baseServerState, isConnected: true, isReconnecting: true });
+    mockUseTorrents.mockReturnValue({
+      ...baseTorrentsState,
+      isRecoveringFromBackground: true,
+      torrents: [torrent('a', 'Ubuntu ISO'), torrent('b', 'Debian ISO')],
+    });
+  });
+
+  it('keeps the list, with an updating badge, while it refreshes', async () => {
+    await render(<TorrentsScreen />);
+    expect(screen.queryByTestId('skeleton-torrent-card')).toBeNull();
+    expect(screen.getByText('Ubuntu ISO')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('updating-pill')).toBeTruthy());
+  });
+
+  it('shows the skeleton, not "no torrents", while the first list after a server switch loads', async () => {
+    mockUseServer.mockReturnValue({ ...baseServerState, isConnected: true });
+    mockUseTorrents.mockReturnValue({ ...baseTorrentsState, isLoading: true });
+    await render(<TorrentsScreen />);
+    expect(screen.getAllByTestId('skeleton-torrent-card').length).toBeGreaterThan(0);
+    expect(screen.queryByText('screens.torrents.noTorrents')).toBeNull();
+  });
+
+  it('shows the error with a retry when the first sync after a switch keeps failing', async () => {
+    mockUseServer.mockReturnValue({ ...baseServerState, isConnected: true });
+    mockUseTorrents.mockReturnValue({
+      ...baseTorrentsState,
+      isLoading: true,
+      error: 'Server error 500',
+    });
+    await render(<TorrentsScreen />);
+    expect(screen.getAllByTestId('skeleton-torrent-card').length).toBeGreaterThan(0);
+    // useGracefulError holds a fresh error back for 2.5s.
+    await waitFor(() => expect(screen.getByText('Server error 500')).toBeTruthy(), {
+      timeout: 4000,
+    });
+    expect(screen.queryByTestId('skeleton-torrent-card')).toBeNull();
+  });
+
+  it('ignores a trailing space in the search text', async () => {
+    await render(<TorrentsScreen />);
+    await fireEvent.changeText(
+      screen.getByPlaceholderText('placeholders.searchTorrents'),
+      'ubuntu ',
+    );
+    await waitFor(() => expect(screen.queryByText('Debian ISO')).toBeNull());
+    expect(screen.getByText('Ubuntu ISO')).toBeTruthy();
+  });
+
+  it('sorts by ETA, soonest first, from the sort menu (#290)', async () => {
+    mockUseTorrents.mockReturnValue({
+      ...baseTorrentsState,
+      torrents: [
+        { ...torrent('a', 'Unknown'), progress: 0.5, state: 'stalledDL', eta: 8640000 },
+        { ...torrent('b', 'Later'), progress: 0.5, state: 'downloading', eta: 900 },
+        { ...torrent('c', 'Sooner'), progress: 0.5, state: 'downloading', eta: 60 },
+      ],
+    });
+    await render(<TorrentsScreen />);
+    await fireEvent.press(screen.getByTestId('torrents-sort-button'));
+    await fireEvent.press(screen.getByText('sort.eta'));
+    await waitFor(() =>
+      expect(
+        screen.getAllByText(/^(Unknown|Later|Sooner)$/).map((node) => node.props.children),
+      ).toEqual(['Sooner', 'Later', 'Unknown']),
+    );
   });
 });

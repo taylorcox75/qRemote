@@ -25,7 +25,7 @@ import {
   LayoutChangeEvent,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Clipboard from 'expo-clipboard';
@@ -145,6 +145,7 @@ export function TorrentDetailView({ hash, onClose, embedded = false }: TorrentDe
   const router = useRouter();
   const navigation = useNavigation();
   const { isConnected, isLoading, isReconnecting } = useServer();
+  const isFocused = useIsFocused();
   const { features } = useApiFeatures();
   const { colors, isDark } = useTheme();
   const glassLayout = useGlassTabScreenLayout();
@@ -294,7 +295,20 @@ export function TorrentDetailView({ hash, onClose, embedded = false }: TorrentDe
     onClose();
   }, [showToast, t, onClose]);
 
+  // Loads and polls overlap (a slow server, a refresh during a poll) and can
+  // answer out of order: only a reply newer than the last one shown is applied.
+  const requestSeqRef = useRef(0);
+  const appliedSeqRef = useRef(0);
+  const claimReply = (seq: number): boolean => {
+    if (seq < appliedSeqRef.current) return false;
+    appliedSeqRef.current = seq;
+    return true;
+  };
+  /** Sequence number of the poll in flight, or null. */
+  const pollInFlightRef = useRef<number | null>(null);
+
   const loadTorrentData = async () => {
+    const seq = ++requestSeqRef.current;
     try {
       setLoading(true);
       const [torrentList, props, trackersData, filesData, piecesData] = await Promise.all([
@@ -321,6 +335,7 @@ export function TorrentDetailView({ hash, onClose, embedded = false }: TorrentDe
         handleTorrentGone();
         return null;
       }
+      if (!claimReply(seq)) return next;
       setSessionRecovering(false);
       setTorrent(next);
       setProperties(props);
@@ -360,49 +375,59 @@ export function TorrentDetailView({ hash, onClose, embedded = false }: TorrentDe
     await loadTorrentData();
   };
 
-  const silentRefresh = useCallback(async () => {
-    try {
-      const [torrentList, props, trackersData, filesData, piecesData] = await Promise.all([
-        torrentsApi.getTorrentList(
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          [hash],
-        ),
-        torrentsApi.getTorrentProperties(hash),
-        torrentsApi.getTorrentTrackers(hash),
-        torrentsApi.getTorrentContents(hash),
-        torrentsApi.getTorrentPiecesStates(hash).catch(() => null),
-      ]);
+  /** `force`: don't wait for a poll in flight, which may be stuck on a dead socket. */
+  const silentRefresh = useCallback(
+    async (force = false) => {
+      if (pollInFlightRef.current !== null && !force) return;
+      const seq = ++requestSeqRef.current;
+      pollInFlightRef.current = seq;
+      try {
+        const [torrentList, props, trackersData, filesData, piecesData] = await Promise.all([
+          torrentsApi.getTorrentList(
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            [hash],
+          ),
+          torrentsApi.getTorrentProperties(hash),
+          torrentsApi.getTorrentTrackers(hash),
+          torrentsApi.getTorrentContents(hash),
+          torrentsApi.getTorrentPiecesStates(hash).catch(() => null),
+        ]);
 
-      const next = torrentList.length > 0 ? torrentList[0] : null;
-      if (!next) {
-        handleTorrentGone();
-        return;
+        const next = torrentList.length > 0 ? torrentList[0] : null;
+        if (!next) {
+          handleTorrentGone();
+          return;
+        }
+        if (!claimReply(seq)) return;
+        setSessionRecovering(false);
+        setTorrent(next);
+        setProperties(props);
+        setTrackers(trackersData);
+        setFiles(filesData);
+        setPieceStates(normalizePieceStates(piecesData));
+        const dl = next.dlspeed ?? 0;
+        const ul = next.upspeed ?? 0;
+        setDlHistory((prev) => [...prev.slice(1), dl]);
+        setUlHistory((prev) => [...prev.slice(1), ul]);
+        setLastUpdatedAt(new Date());
+      } catch (error: unknown) {
+        // Still silent for ordinary failures — but a vanished torrent has to be
+        // acted on, or this poll 404s every 2 seconds forever.
+        if (getErrorStatus(error) === 404) {
+          handleTorrentGone();
+        }
+      } finally {
+        if (pollInFlightRef.current === seq) pollInFlightRef.current = null;
       }
-      setSessionRecovering(false);
-      setTorrent(next);
-      setProperties(props);
-      setTrackers(trackersData);
-      setFiles(filesData);
-      setPieceStates(normalizePieceStates(piecesData));
-      const dl = next.dlspeed ?? 0;
-      const ul = next.upspeed ?? 0;
-      setDlHistory((prev) => [...prev.slice(1), dl]);
-      setUlHistory((prev) => [...prev.slice(1), ul]);
-      setLastUpdatedAt(new Date());
-    } catch (error: unknown) {
-      // Still silent for ordinary failures — but a vanished torrent has to be
-      // acted on, or this poll 404s every 2 seconds forever.
-      if (getErrorStatus(error) === 404) {
-        handleTorrentGone();
-      }
-    }
-  }, [hash, handleTorrentGone]);
+    },
+    [hash, handleTorrentGone],
+  );
 
   // ── Polling ───────────────────────────────────────────────────────────
 
@@ -423,20 +448,29 @@ export function TorrentDetailView({ hash, onClose, embedded = false }: TorrentDe
   }, []);
 
   useEffect(() => {
-    if (!hash || !isConnected) {
+    // Not while another tab or a pushed screen covers this one.
+    if (!hash || !isConnected || !isFocused) {
       stopPolling();
       return;
     }
     startPolling();
     return stopPolling;
-  }, [hash, isConnected, startPolling, stopPolling]);
+  }, [hash, isConnected, isFocused, startPolling, stopPolling]);
+
+  // Coming back after polling was paused: refresh now, not a tick later.
+  const wasFocusedRef = useRef(isFocused);
+  useEffect(() => {
+    const wasFocused = wasFocusedRef.current;
+    wasFocusedRef.current = isFocused;
+    if (!wasFocused && isFocused && hash && isConnected) silentRefresh();
+  }, [isFocused, hash, isConnected, silentRefresh]);
 
   useEffect(() => {
     const handleAppStateChange = (nextState: AppStateStatus) => {
       const prev = appStateRef.current;
       appStateRef.current = nextState;
-      if (prev === 'background' && nextState === 'active' && isConnected && hash) {
-        silentRefresh();
+      if (prev === 'background' && nextState === 'active' && isConnected && isFocused && hash) {
+        silentRefresh(true);
         startPolling();
       } else if (nextState === 'background') {
         stopPolling();
@@ -444,7 +478,7 @@ export function TorrentDetailView({ hash, onClose, embedded = false }: TorrentDe
     };
     const sub = AppState.addEventListener('change', handleAppStateChange);
     return () => sub.remove();
-  }, [hash, isConnected, silentRefresh, startPolling, stopPolling]);
+  }, [hash, isConnected, isFocused, silentRefresh, startPolling, stopPolling]);
 
   // ── Handlers ──────────────────────────────────────────────────────────
 

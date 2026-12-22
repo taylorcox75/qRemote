@@ -277,8 +277,7 @@ export default function ServersSettingsScreen() {
     value: AppPreferences[K],
   ) => {
     try {
-      const prefs = await storageService.getPreferences();
-      await storageService.savePreferences({ ...prefs, [key]: value });
+      await storageService.updatePreferences({ [key]: value });
     } catch {
       // Ignore save errors
     }

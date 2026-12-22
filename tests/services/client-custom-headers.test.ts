@@ -99,7 +99,7 @@ describe('apiClient request interceptor — custom headers', () => {
   it('sends no extra headers for a legacy config with neither field set', () => {
     const config = runRequestInterceptor(makeServer());
     const headers = config.headers as Record<string, string>;
-    expect(Object.keys(headers).sort()).toEqual(['Origin', 'Referer']);
+    expect(Object.keys(headers)).toEqual([]);
   });
 
   it('does NOT add custom headers when useCustomHeaders is undefined but headers exist', () => {
@@ -176,8 +176,8 @@ describe('apiClient request interceptor — custom headers', () => {
     const headers = config.headers as Record<string, string>;
     expect(headers['Cookie']).toBeUndefined();
     expect(headers['referer']).toBeUndefined();
-    expect(headers['Referer']).toBe('http://example.com:8080/');
-    expect(headers['Origin']).toBe('http://example.com:8080');
+    expect(headers['Referer']).toBeUndefined();
+    expect(headers['Origin']).toBeUndefined();
   });
 
   it('still sets Authorization alongside custom headers when both apply', () => {

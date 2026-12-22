@@ -58,7 +58,7 @@ import { summarizeAddBatch } from '@/utils/add-torrent-batch';
 import { getErrorMessage } from '@/utils/error';
 import { localizeErrorMessage } from '@/utils/localize-error';
 import { useApiFeatures } from '@/context/ApiVersionContext';
-import { tagNewlyDownloadedTorrent } from '@/services/search-tracker-topup';
+import { prepareTrackerTopUp, tagNewlyDownloadedTorrent } from '@/services/search-tracker-topup';
 import {
   getPrefilledDownloader,
   planPluginUrlAdd,
@@ -204,10 +204,7 @@ export default function AddTorrentFullScreen() {
           };
           setFieldVisibility(normalized);
           if (stored.source === false) {
-            await storageService.savePreferences({
-              ...prefs,
-              addTorrentDialogueFields: normalized,
-            });
+            await storageService.updatePreferences({ addTorrentDialogueFields: normalized });
           }
           localPrefs = prefs;
           savedDownloadPath = serverId
@@ -449,8 +446,8 @@ export default function AddTorrentFullScreen() {
       const typedPlan = planPluginUrlAdd(typedDownloader, features);
       let usedDefaultOptions = typedPlan === 'searchDownloadTorrent';
       // One entry per request. `source` is the form input it came from, `cartUrls` are
-      // the cart items it carries; `tagging` are background tag polls to start once it
-      // succeeds (5.0–5.1 cart only).
+      // the cart items it carries; `tagging` are background follow-ups (tag polls on 5.0–5.1,
+      // tracker top-ups for carted groups) to start once it succeeds.
       const tasks: {
         promise: Promise<void>;
         source: 'files' | 'urls' | 'cart';
@@ -486,22 +483,32 @@ export default function AddTorrentFullScreen() {
         const groups = groupCartItemsForAdd(cartItems, !!prefs?.autoCategorizeByTracker);
         for (const group of groups) {
           const groupPlan = planPluginUrlAdd(group.downloader, features);
+          const items = cartItems.filter((item) => group.urls.includes(item.fileUrl));
           const tagging: (() => Promise<void>)[] = [];
+          // A carted group of duplicates (#343): attach the other sources' trackers
+          // once its torrent exists. Checked before the add — see prepareTrackerTopUp.
+          const topUps = await Promise.all(
+            items.map((item) =>
+              item.trackerFollowUp ? prepareTrackerTopUp(item.trackerFollowUp, new Set()) : null,
+            ),
+          );
+          for (const startTopUp of topUps) {
+            if (startTopUp) tagging.push(async () => startTopUp());
+          }
           if (groupPlan === 'searchDownloadTorrent') {
             usedDefaultOptions = true;
             // search/downloadTorrent takes no tags, so apply the indexer tag once
             // each torrent shows up by name (same best-effort poll as instant add).
             if (group.tag) {
               const tag = group.tag;
-              for (const url of group.urls) {
-                const item = cartItems.find((cartItem) => cartItem.fileUrl === url);
-                if (item) tagging.push(() => tagNewlyDownloadedTorrent(item.fileName, tag));
+              for (const item of items) {
+                tagging.push(() => tagNewlyDownloadedTorrent(item.fileName, tag));
               }
             }
           }
           tasks.push({
             promise: addUrls(
-              group.urls,
+              items.map((item) => item.addUrl ?? item.fileUrl),
               {
                 ...opts,
                 tags: group.tag ? [...(opts?.tags ?? []), group.tag] : opts?.tags,
@@ -731,6 +738,9 @@ export default function AddTorrentFullScreen() {
                                   numberOfLines={1}
                                 >
                                   {item.fileName}
+                                  {item.sourceCount
+                                    ? ` · ${t('screens.search.sourcesCount', { count: item.sourceCount })}`
+                                    : ''}
                                 </Text>
                                 <TouchableOpacity
                                   onPress={() => cart.remove(item.fileUrl)}

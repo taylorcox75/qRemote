@@ -58,6 +58,23 @@ const GRAPH_HORIZONTAL_PADDING = spacing.lg * 2;
 // narrower than the card's outer width.
 const GRAPH_CARD_PADDING = spacing.sm;
 
+/**
+ * Time since `since`, ticking once a second. Its own component so the clock
+ * doesn't re-render the whole screen, and only runs while the tab is focused.
+ * (The data poll can't drive it: the seconds would jump by 2-3 at a time.)
+ */
+function ConnectedDuration({ since }: { since: Date }) {
+  const [now, setNow] = useState(() => Date.now());
+  useFocusEffect(
+    useCallback(() => {
+      setNow(Date.now());
+      const id = setInterval(() => setNow(Date.now()), 1000);
+      return () => clearInterval(id);
+    }, []),
+  );
+  return <>{formatTime(Math.max(1, Math.floor((now - since.getTime()) / 1000)))}</>;
+}
+
 export default function TransferScreen() {
   const { t } = useTranslation();
   const {
@@ -160,15 +177,6 @@ export default function TransferScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [infoTooltip, setInfoTooltip] = useState<'connectedFor' | 'externalIp' | null>(null);
 
-  // Connected-For needs its own steady 1s clock — driving it off the data
-  // poll's refetch cadence instead made the displayed seconds jump irregularly
-  // (2s, then 3s, ...) rather than counting up one at a time.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!connectedAt) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [connectedAt]);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   // Global seeding limits (server preferences)
@@ -548,10 +556,10 @@ export default function TransferScreen() {
   // Show the loading spinner during initial launch, during background
   // recovery, or while a fresh error is still within its grace window —
   // most poll failures self-heal within a couple of seconds and shouldn't
-  // flash a hard error.
+  // flash a hard error. Stats already on screen stay there meanwhile.
   if (
     (!initialLoadComplete && (serverIsLoading || !isConnected || isLoading)) ||
-    (initialLoadComplete && (isRecoveringFromBackground || isPendingError))
+    (initialLoadComplete && !transferInfo && (isRecoveringFromBackground || isPendingError))
   ) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
@@ -1270,9 +1278,7 @@ export default function TransferScreen() {
                             />
                           </TouchableOpacity>
                           <Text style={[styles.rowValue, { color: colors.textSecondary }]}>
-                            {formatTime(
-                              Math.max(1, Math.floor((now - connectedAt.getTime()) / 1000)),
-                            )}
+                            <ConnectedDuration since={connectedAt} />
                           </Text>
                         </View>
                       </View>

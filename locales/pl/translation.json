@@ -1,5 +1,6 @@
 {
   "common": {
+    "updating": "Aktualizowanie…",
     "retry": "Spróbuj ponownie",
     "cancel": "Anuluj",
     "close": "Zamknij",
@@ -1229,7 +1230,8 @@
     "ulRatio": "Współczynnik wysyłania",
     "priority": "Priorytet",
     "dlSpeed": "Prędkość pobierania",
-    "ulSpeed": "Prędkość wysyłania"
+    "ulSpeed": "Prędkość wysyłania",
+    "eta": "ETA"
   },
   "toast": {
     "pluginAddDefaultOptions": "Dodano przez jego wtyczkę wyszukiwania z domyślnymi opcjami qBittorrent — ta wersja nie może zastosować do niego ścieżki zapisu, kategorii ani tagów.",
