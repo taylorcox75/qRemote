@@ -483,6 +483,8 @@ All PascalCase function components taking a `…Props` interface.
   select checkbox, `TorrentCard`; memoized, so pass it only stable props — the
   screen's single `handlers` object, never per-row closures), `UpdatingPill`
   (floating "Updating…" badge over a list that stays up while it refreshes),
+  `QualityBadge` (resolution tag from a release name via `utils/video-quality.ts`,
+  on `TorrentCard` and `SearchResultRow` — #295),
   `TorrentCard` (`React.memo` with a **custom
   comparator — keep it in sync when you add a rendered field**, or the card
   silently stops updating; category/tag stickers use `categoryColors`/`tagColors`

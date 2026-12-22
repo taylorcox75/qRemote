@@ -24,7 +24,12 @@ export const CHANGELOG: ChangelogRelease[] = [
     sections: [
       {
         title: 'New Features',
-        items: ['Sort torrents by ETA, with the next to finish first'],
+        items: [
+          'Sort torrents by ETA, with the next to finish first',
+          'Resolution badges (4K, 1080p, 720p, SD) on torrents and search results',
+          'Hold + in search results to add right away, skipping the add screen',
+          'Swipe up to dismiss notifications',
+        ],
       },
       {
         title: 'Bugs Fixed',
