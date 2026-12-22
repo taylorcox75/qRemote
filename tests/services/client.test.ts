@@ -133,12 +133,8 @@ describe('apiClient', () => {
 
     it('puts the port before a path typed into the host field', () => {
       apiClient.setServer(makeServer({ host: 'example.com/qbit/', port: 8443 }));
-      const config = runRequestInterceptor() as {
-        baseURL: string;
-        headers: Record<string, string>;
-      };
+      const config = runRequestInterceptor() as { baseURL: string };
       expect(config.baseURL).toBe('http://example.com:8443/qbit');
-      expect(config.headers.Origin).toBe('http://example.com:8443');
     });
 
     it('omits port when not provided or invalid', () => {
@@ -171,14 +167,13 @@ describe('apiClient', () => {
       expect(config.baseURL).toBe('http://example.com:8080/qbt');
     });
 
-    it('sets Referer and Origin headers', () => {
+    // A proxy that rewrites Host makes them mismatch, which qBittorrent's CSRF
+    // check answers with a 401 (#347); without them it lets the request through.
+    it('sends no Referer or Origin header', () => {
       apiClient.setServer(makeServer());
-      const config = runRequestInterceptor() as {
-        headers: Record<string, string>;
-        baseURL: string;
-      };
-      expect(config.headers.Referer).toBe(`${config.baseURL}/`);
-      expect(config.headers.Origin).toBe('http://example.com:8080');
+      const config = runRequestInterceptor() as { headers: Record<string, string> };
+      expect(config.headers.Referer).toBeUndefined();
+      expect(config.headers.Origin).toBeUndefined();
     });
 
     it('sets Cookie header when cookies are present', () => {
