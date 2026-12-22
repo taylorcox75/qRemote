@@ -466,6 +466,26 @@ describe('mergeMagnets', () => {
     expect(merged).toBe(magnet(H1, '&tr.1=udp://t1:80'));
   });
 
+  it('appends other magnets’ numbered trackers as plain tr', () => {
+    const merged = mergeMagnets([magnet(H1, '&tr.1=udp://t1:80'), magnet(H1, '&tr.1=udp://t2:80')]);
+    expect(merged).toBe(magnet(H1, '&tr.1=udp://t1:80&tr=udp://t2:80'));
+  });
+
+  it('treats host case and a trailing slash as the same tracker, but not path case', () => {
+    const first = magnet(H1, '&tr=udp://tracker.example:80/Announce');
+    expect(mergeMagnets([first, magnet(H1, '&tr=UDP://Tracker.Example:80/Announce/')], [])).toBe(
+      first,
+    );
+    expect(mergeMagnets([first], ['udp://tracker.example:80/announce'])).not.toBe(first);
+  });
+
+  it('does not fuse v2-only magnets for different torrents', () => {
+    const v2 = (hash: string, tracker: string) => `magnet:?xt=urn:btmh:1220${hash}&tr=${tracker}`;
+    const first = v2('aa', 'udp://t1:80');
+    expect(mergeMagnets([first, v2('bb', 'udp://t2:80')])).toBe(first);
+    expect(mergeMagnets([first, v2('AA', 'udp://t2:80')])).toContain('t2');
+  });
+
   it('returns the lone magnet unchanged', () => {
     const only = magnet(H1, `&dn=x${tr('udp://t1:80')}`);
     expect(mergeMagnets([only])).toBe(only);
@@ -561,6 +581,27 @@ describe('collectGroupTrackers / planGroupAdd', () => {
     expect(plan.result.fileUrl).toContain('udp%3A%2F%2Fm1%3A1');
     expect(plan.result.fileUrl).toContain('udp%3A%2F%2Fm2%3A1');
     expect(plan.result.engineName).toBe('plugA');
+  });
+
+  describe('a .torrent primary with a magnet in the group (#348)', () => {
+    const file = result({ fileUrl: 'https://a.example/1.torrent', nbSeeders: 50 });
+    const mag = result({ fileUrl: magnet(H1, '&tr=udp%3A%2F%2Fm1%3A1'), nbSeeders: 2 });
+
+    it('adds the .torrent itself, then the magnet’s trackers if it is that torrent', () => {
+      const [group] = groupSearchResults([mag, file]);
+      expect(group.sourceCount).toBe(2);
+      expect(planGroupAdd(group)).toEqual({
+        result: file,
+        trackerFollowUp: { torrentId: H1, trackers: ['udp://m1:1'] },
+      });
+    });
+
+    it('falls back to the magnet when the server cannot fetch the primary', () => {
+      const [group] = groupSearchResults([mag, file]);
+      const plan = planGroupAdd(group, new Map(), false);
+      expect(extractBtih(plan.result.fileUrl)).toBe(H1);
+      expect(plan.trackerFollowUp).toBeNull();
+    });
   });
 
   it('adds trackers read from a confirmed .torrent member to the merged magnet, but not an unconfirmed one', () => {

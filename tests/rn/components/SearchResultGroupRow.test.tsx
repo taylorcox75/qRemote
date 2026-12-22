@@ -65,6 +65,7 @@ async function renderRow(group: SearchResultGroup, overrides: Record<string, unk
     addingUrl: null as string | null,
     isInCart: jest.fn(() => false),
     onToggleCart: jest.fn(),
+    onToggleCartGroup: jest.fn(),
     ...overrides,
   };
   await render(<SearchResultGroupRow {...props} />);
@@ -149,11 +150,14 @@ describe('SearchResultGroupRow', () => {
       });
       await fireEvent.press(screen.getByLabelText('screens.search.expandSources'));
 
-      // Row's cart button is for the primary; one cart button per member follows.
+      // Row's cart button queues the whole group (#343); one per member follows.
       expect(screen.getAllByLabelText('screens.search.addToCart')).toHaveLength(3);
       expect(screen.getAllByLabelText('screens.search.removeFromCart')).toHaveLength(1);
 
       await fireEvent.press(screen.getAllByLabelText('screens.search.addToCart')[0]);
+      expect(props.onToggleCartGroup).toHaveBeenCalledWith(props.group);
+      expect(props.onToggleCart).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getAllByLabelText('screens.search.addToCart')[1]);
       expect(props.onToggleCart).toHaveBeenLastCalledWith(best);
       await fireEvent.press(screen.getByLabelText('screens.search.removeFromCart'));
       expect(props.onToggleCart).toHaveBeenLastCalledWith(other);

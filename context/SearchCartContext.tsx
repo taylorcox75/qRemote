@@ -19,6 +19,15 @@ export interface SearchCartItem {
    * screen only has the cart item, not the original SearchResult (its engineName).
    */
   downloader?: string;
+  /**
+   * Set when a whole group of duplicates was carted (#343). The item is still
+   * identified by its primary's `fileUrl`; `addUrl` is what to actually submit
+   * (a magnet merged from every source), `trackerFollowUp` the other sources'
+   * trackers to attach once the torrent exists. See planGroupAdd.
+   */
+  sourceCount?: number;
+  addUrl?: string;
+  trackerFollowUp?: { torrentId: string; trackers: string[] } | null;
 }
 
 interface SearchCartContextType {

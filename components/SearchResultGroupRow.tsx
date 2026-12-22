@@ -12,8 +12,8 @@
  *     trackers end up on one torrent;
  *   - a member's + adds only that member (onAddResult), for when one specific
  *     indexer's copy is wanted;
- *   - cart buttons queue the individual result they sit on (the primary's, for
- *     the row itself).
+ *   - cart buttons mirror the + beside them: the row's own queues the whole group
+ *     (onToggleCartGroup, #343), a member's only that member.
  */
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
@@ -45,6 +45,8 @@ interface SearchResultGroupRowProps {
   addingUrl: string | null;
   isInCart: (fileUrl: string) => boolean;
   onToggleCart: (result: SearchResult) => void;
+  /** The row's own cart button on a group of 2+; queues every source together. */
+  onToggleCartGroup: (group: SearchResultGroup) => void;
 }
 
 export function SearchResultGroupRow({
@@ -58,6 +60,7 @@ export function SearchResultGroupRow({
   addingUrl,
   isInCart,
   onToggleCart,
+  onToggleCartGroup,
 }: SearchResultGroupRowProps) {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -135,7 +138,7 @@ export function SearchResultGroupRow({
       onCopyUrl={onCopyUrl}
       isAdding={addingUrl === primary.fileUrl}
       inCart={isInCart(primary.fileUrl)}
-      onToggleCart={onToggleCart}
+      onToggleCart={() => onToggleCartGroup(group)}
       footer={footer}
     />
   );

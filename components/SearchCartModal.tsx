@@ -95,6 +95,9 @@ export function SearchCartModal({
                           ↑{Math.max(0, item.nbSeeders)}
                         </Text>
                         {item.indexerLabel ? `  ·  ${item.indexerLabel}` : ''}
+                        {item.sourceCount
+                          ? `  ·  ${t('screens.search.sourcesCount', { count: item.sourceCount })}`
+                          : ''}
                       </Text>
                     </View>
                     <TouchableOpacity
