@@ -667,7 +667,7 @@ state; unchanged parts keep their reference, which is what stops idle polls from
 re-rendering, and category updates are merged because qBit 5.x sends only their
 changed fields) · `format.ts` (size/speed/time/ratio/percent/progress/availability/date — progress
 and availability **FLOOR**, never round up) · `torrent-state.ts` (state → color/
-label, completion and ETA rules) · `limit-input.ts` (share-limit sentinels:
+label, completion and ETA rules, `compareByEta` for the list's ETA sort) · `limit-input.ts` (share-limit sentinels:
 `-2` = follow global, `-1` = unlimited; own-vs-effective limit resolution) ·
 `qbit-response.ts` (`isQbitAppVersion`/`isQbitWebApiVersion` + `NOT_QBITTORRENT_MESSAGE` — rejects a 200 that isn't qBittorrent at connect / Test Connection) ·
 `localize-error.ts` (`localizeErrorMessage(message, t)` — display-time translation of the fixed English errors thrown by `services/api/client.ts` / `auth.ts` / `server-manager.ts`, which callers substring-match and so can't be translated at the source; unknown text passes through. Its test fails if a mapped message is reworded in the services) · `error.ts` (`getErrorMessage`, `isTlsRejection` — recognizes iOS rejecting a

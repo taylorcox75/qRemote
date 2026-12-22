@@ -73,7 +73,7 @@ import { useGracefulError } from '@/hooks/useGracefulError';
 import { getErrorMessage, isSupersededConnectError } from '@/utils/error';
 import { extractMagnetLink } from '@/utils/magnet';
 import { getAddTorrentDialogueVariant } from '@/utils/add-torrent-dialogue';
-import { isTorrentCompleted } from '@/utils/torrent-state';
+import { compareByEta, isTorrentCompleted } from '@/utils/torrent-state';
 import { OptionPicker, OptionPickerItem } from '@/components/OptionPicker';
 import { MultiSelectPicker, MultiSelectPickerItem } from '@/components/MultiSelectPicker';
 import { torrentHasAnyTag, UNTAGGED_FILTER } from '@/utils/tags';
@@ -156,7 +156,7 @@ export default function TorrentsScreen() {
   const [bulkTagMode, setBulkTagMode] = useState<'add' | 'remove' | null>(null);
   const [bulkTagDraft, setBulkTagDraft] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<
-    'name' | 'size' | 'progress' | 'dlspeed' | 'upspeed' | 'ratio' | 'priority' | 'added_on'
+    'name' | 'size' | 'progress' | 'dlspeed' | 'upspeed' | 'ratio' | 'priority' | 'added_on' | 'eta'
   >('added_on');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [showSortMenu, setShowSortMenu] = useState(false);
@@ -734,6 +734,9 @@ export default function TorrentsScreen() {
         case 'added_on':
           comparison = a.added_on - b.added_on;
           break;
+        case 'eta':
+          // Applies the direction itself: torrents without an ETA stay last.
+          return compareByEta(a, b, sortDirection);
         default:
           return 0;
       }
@@ -1516,6 +1519,7 @@ export default function TorrentsScreen() {
     { key: 'priority' as const, labelKey: 'sort.priority', icon: 'list-outline' as const },
     { key: 'dlspeed' as const, labelKey: 'sort.dlSpeed', icon: 'arrow-down-outline' as const },
     { key: 'upspeed' as const, labelKey: 'sort.ulSpeed', icon: 'arrow-up-outline' as const },
+    { key: 'eta' as const, labelKey: 'sort.eta', icon: 'hourglass-outline' as const },
   ];
 
   // Early returns
@@ -1971,7 +1975,9 @@ export default function TorrentsScreen() {
                       } else {
                         // Set new sort option with default direction (desc for most, asc for name)
                         setSortBy(option.key);
-                        setSortDirection(option.key === 'name' ? 'asc' : 'desc');
+                        setSortDirection(
+                          option.key === 'name' || option.key === 'eta' ? 'asc' : 'desc',
+                        );
                       }
                       setShowSortMenu(false);
                     }}

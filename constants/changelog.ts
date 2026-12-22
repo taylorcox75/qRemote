@@ -23,6 +23,10 @@ export const CHANGELOG: ChangelogRelease[] = [
     date: '2026-12-21',
     sections: [
       {
+        title: 'New Features',
+        items: ['Sort torrents by ETA, with the next to finish first'],
+      },
+      {
         title: 'Bugs Fixed',
         items: [
           'Fixed sign-in failing with a 401 error behind some reverse proxies',

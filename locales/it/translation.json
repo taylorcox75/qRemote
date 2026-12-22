@@ -1212,7 +1212,8 @@
     "ulRatio": "Rapporto di upload",
     "priority": "Priorità",
     "dlSpeed": "Velocità download",
-    "ulSpeed": "Velocità upload"
+    "ulSpeed": "Velocità upload",
+    "eta": "Tempo rimanente"
   },
   "toast": {
     "pluginAddDefaultOptions": "Aggiunto tramite il relativo plugin di ricerca con le opzioni predefinite di qBittorrent. Questa versione non consente di applicare percorso di salvataggio, categoria o tag.",

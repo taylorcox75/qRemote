@@ -59,7 +59,7 @@ export default function TorrentDefaultsScreen() {
   const { showToast } = useToast();
 
   const [defaultSortBy, setDefaultSortBy] = useState<
-    'name' | 'size' | 'progress' | 'dlspeed' | 'upspeed' | 'ratio' | 'priority' | 'added_on'
+    'name' | 'size' | 'progress' | 'dlspeed' | 'upspeed' | 'ratio' | 'priority' | 'added_on' | 'eta'
   >('added_on');
   const [defaultSortDirection, setDefaultSortDirection] = useState<'asc' | 'desc'>('desc');
   const [defaultFilter, setDefaultFilter] = useState<string>('all');
@@ -143,6 +143,7 @@ export default function TorrentDefaultsScreen() {
     { label: t('sort.priority'), value: 'priority', icon: 'list-outline' },
     { label: t('sort.dlSpeed'), value: 'dlspeed', icon: 'download-outline' },
     { label: t('sort.ulSpeed'), value: 'upspeed', icon: 'arrow-up-outline' },
+    { label: t('sort.eta'), value: 'eta', icon: 'hourglass-outline' },
     { label: t('sort.dateAdded'), value: 'added_on', icon: 'calendar-outline' },
   ];
 

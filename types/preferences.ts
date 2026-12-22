@@ -1,7 +1,7 @@
 import { ColorTheme } from '@/services/color-theme-manager';
 
 export type SortField =
-  'name' | 'size' | 'progress' | 'dlspeed' | 'upspeed' | 'ratio' | 'priority' | 'added_on';
+  'name' | 'size' | 'progress' | 'dlspeed' | 'upspeed' | 'ratio' | 'priority' | 'added_on' | 'eta';
 
 export type ExpandedCardField =
   | 'dlSpeed'

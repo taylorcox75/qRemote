@@ -165,6 +165,26 @@ export function hasEta(eta: number, state: string): boolean {
   return eta > 0 && eta < 8640000 && isActiveState(state);
 }
 
+type EtaFields = { eta: number; state: string; progress: number };
+
+/** 0 = still downloading with a known ETA, 1 = seeding toward its share limit, 2 = no ETA. */
+function etaRank({ eta, state, progress }: EtaFields): number {
+  if (!hasEta(eta, state)) return 2;
+  return progress < 1 ? 0 : 1;
+}
+
+/**
+ * Order the torrent list by ETA. Downloads come first, since the point is what
+ * finishes next; torrents without an ETA are last whichever way it's sorted.
+ */
+export function compareByEta(a: EtaFields, b: EtaFields, direction: 'asc' | 'desc'): number {
+  const rank = etaRank(a);
+  const rankDifference = rank - etaRank(b);
+  if (rankDifference !== 0) return rankDifference;
+  if (rank === 2) return 0;
+  return direction === 'asc' ? a.eta - b.eta : b.eta - a.eta;
+}
+
 type TranslateFn = (key: string) => string;
 
 export function getStateLabel(

@@ -1212,7 +1212,8 @@
     "ulRatio": "UL Ratio",
     "priority": "Priority",
     "dlSpeed": "DL Speed",
-    "ulSpeed": "UL Speed"
+    "ulSpeed": "UL Speed",
+    "eta": "ETA"
   },
   "toast": {
     "pluginAddDefaultOptions": "Added through its search plugin using qBittorrent's default options — this version can't apply the save path, category or tags to it.",

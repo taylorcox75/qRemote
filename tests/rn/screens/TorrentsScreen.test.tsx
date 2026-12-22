@@ -285,4 +285,23 @@ describe('TorrentsScreen — list', () => {
     await waitFor(() => expect(screen.queryByText('Debian ISO')).toBeNull());
     expect(screen.getByText('Ubuntu ISO')).toBeTruthy();
   });
+
+  it('sorts by ETA, soonest first, from the sort menu (#290)', async () => {
+    mockUseTorrents.mockReturnValue({
+      ...baseTorrentsState,
+      torrents: [
+        { ...torrent('a', 'Unknown'), progress: 0.5, state: 'stalledDL', eta: 8640000 },
+        { ...torrent('b', 'Later'), progress: 0.5, state: 'downloading', eta: 900 },
+        { ...torrent('c', 'Sooner'), progress: 0.5, state: 'downloading', eta: 60 },
+      ],
+    });
+    await render(<TorrentsScreen />);
+    await fireEvent.press(screen.getByTestId('torrents-sort-button'));
+    await fireEvent.press(screen.getByText('sort.eta'));
+    await waitFor(() =>
+      expect(
+        screen.getAllByText(/^(Unknown|Later|Sooner)$/).map((node) => node.props.children),
+      ).toEqual(['Sooner', 'Later', 'Unknown']),
+    );
+  });
 });
