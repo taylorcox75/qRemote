@@ -228,12 +228,12 @@ describe('getStateLabel', () => {
       expect(getStateLabel('checkingUP', 1, 0, 0)).toBe('Checking');
     });
 
-    it('queuedDL → "Queued"', () => {
-      expect(getStateLabel('queuedDL', 0, 0, 0)).toBe('Queued');
+    it('queuedDL → "Queued for DL"', () => {
+      expect(getStateLabel('queuedDL', 0, 0, 0)).toBe('Queued for DL');
     });
 
-    it('queuedUP → "Queued"', () => {
-      expect(getStateLabel('queuedUP', 0, 0, 0)).toBe('Queued');
+    it('queuedUP → "Queued for UP"', () => {
+      expect(getStateLabel('queuedUP', 1, 0, 0)).toBe('Queued for UP');
     });
 
     it('stalledDL → "Stalled DL"', () => {
