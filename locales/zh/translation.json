@@ -1,4 +1,6 @@
 {
+    "queuedDl": "等待下载",
+    "queuedUp": "等待上传",
   "common": {
     "updating": "正在更新…",
     "retry": "重试",
