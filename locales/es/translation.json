@@ -1,4 +1,6 @@
 {
+    "queuedDl": "En cola para descargar",
+    "queuedUp": "En cola para subir",
   "common": {
     "updating": "Actualizando…",
     "retry": "Reintentar",
