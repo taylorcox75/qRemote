@@ -1,4 +1,6 @@
 {
+    "queuedDl": "Téléchargement en file",
+    "queuedUp": "Partage en file",
   "common": {
     "updating": "Mise à jour…",
     "retry": "Réessayer",
