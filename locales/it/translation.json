@@ -45,6 +45,8 @@
     "missingFiles": "File mancanti",
     "checking": "Verifica in corso",
     "queued": "In coda",
+    "queuedDl": "In coda per DL",
+    "queuedUp": "In coda per UP",
     "stalledDl": "Download in attesa",
     "stalledUp": "Upload in attesa",
     "allocating": "Allocazione dello spazio",

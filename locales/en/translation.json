@@ -45,6 +45,8 @@
     "missingFiles": "Missing Files",
     "checking": "Checking",
     "queued": "Queued",
+    "queuedDl": "Queued for DL",
+    "queuedUp": "Queued for UP",
     "stalledDl": "Stalled DL",
     "stalledUp": "Stalled UP",
     "allocating": "Allocating",

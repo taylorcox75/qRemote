@@ -1399,6 +1399,8 @@
     "missingFiles": "Missing Files",
     "checking": "Checking",
     "queued": "Queued",
+    "queuedDl": "Téléchargement en file",
+    "queuedUp": "Partage en file",
     "stalledDl": "Stalled DL",
     "stalledUp": "Stalled UP",
     "allocating": "Allocating",

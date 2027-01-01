@@ -45,6 +45,8 @@
     "missingFiles": "Eksik Dosyalar",
     "checking": "Denetleniyor",
     "queued": "Kuyrukta",
+    "queuedDl": "İndirme kuyruğunda",
+    "queuedUp": "Gönderme kuyruğunda",
     "stalledDl": "İnd. Duraksadı",
     "stalledUp": "Gön. Duraksadı",
     "allocating": "Yer Ayrılıyor",

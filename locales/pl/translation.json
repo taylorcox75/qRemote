@@ -45,6 +45,8 @@
     "missingFiles": "Brakujące pliki",
     "checking": "Sprawdzanie",
     "queued": "W kolejce",
+    "queuedDl": "W kolejce do pobrania",
+    "queuedUp": "W kolejce do wysłania",
     "stalledDl": "Oczekujące pobieranie",
     "stalledUp": "Oczekujące wysyłanie",
     "allocating": "Przydzielanie miejsca",

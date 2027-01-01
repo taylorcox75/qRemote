@@ -241,8 +241,9 @@ export function getStateLabel(
     case 'checkingUP':
       return s('checking', 'Checking');
     case 'queuedDL':
+      return s('queuedDl', 'Queued for DL');
     case 'queuedUP':
-      return s('queued', 'Queued');
+      return s('queuedUp', 'Queued for UP');
     case 'stalledDL':
       return s('stalledDl', 'Stalled DL');
     case 'stalledUP':

@@ -1399,6 +1399,8 @@
     "missingFiles": "Missing Files",
     "checking": "Checking",
     "queued": "Queued",
+    "queuedDl": "等待下载",
+    "queuedUp": "等待上传",
     "stalledDl": "Stalled DL",
     "stalledUp": "Stalled UP",
     "allocating": "Allocating",
