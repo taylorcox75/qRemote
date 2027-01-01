@@ -1,4 +1,6 @@
 {
+    "queuedDl": "Download in Warteschlange",
+    "queuedUp": "Upload in Warteschlange",
   "common": {
     "updating": "Wird aktualisiert…",
     "retry": "Erneut versuchen",
