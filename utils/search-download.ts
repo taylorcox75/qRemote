@@ -90,6 +90,20 @@ export function canAddPrimaryLink(
   return plan === 'addWithDownloader' || (plan === 'searchDownloadTorrent' && !keepsOptions);
 }
 
+/**
+ * Route params that hand a Search result to an add dialog. The URL is encoded
+ * because `useLocalSearchParams` runs `decodeURIComponent` on every param: sent
+ * raw, a `%20` in it arrives as a space, which the plugin's Python downloader
+ * rejects after qBittorrent has already answered 200, so nothing is added.
+ */
+export function buildSourceParams(
+  fileUrl: string,
+  sourcePlugin: string | undefined,
+): { sourceUrl: string; sourcePlugin?: string } {
+  const sourceUrl = encodeURIComponent(fileUrl);
+  return sourcePlugin ? { sourceUrl, sourcePlugin } : { sourceUrl };
+}
+
 /** The URL an add dialog was pre-filled with from Search, and the plugin that must fetch it. */
 export interface PrefilledPlugin {
   url: string;

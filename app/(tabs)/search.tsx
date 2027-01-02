@@ -91,7 +91,12 @@ import {
   prunePinnedPlugins,
   togglePinnedPlugin,
 } from '@/utils/search-plugins';
-import { canAddPrimaryLink, getResultDownloader, planPluginUrlAdd } from '@/utils/search-download';
+import {
+  buildSourceParams,
+  canAddPrimaryLink,
+  getResultDownloader,
+  planPluginUrlAdd,
+} from '@/utils/search-download';
 import {
   GroupAddPlan,
   SearchResultGroup,
@@ -941,9 +946,7 @@ function SearchContent({
         // fetched by its plugin or the add silently does nothing (#284). The dialog
         // gets the plugin alongside the URL; a merged group magnet needs none.
         const sourcePlugin = getResultDownloader(result);
-        const params = sourcePlugin
-          ? { sourceUrl: result.fileUrl, sourcePlugin }
-          : { sourceUrl: result.fileUrl };
+        const params = buildSourceParams(result.fileUrl, sourcePlugin);
         if (variant === 'full') {
           router.push({ pathname: '/torrents/add', params });
         } else {
